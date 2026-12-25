@@ -328,10 +328,10 @@ const STEP_BITS: u32 = 11;
 struct Step {
     /// Length of all that is in here; 0 = the first symbol or its level is longer, or a rarer symbol: read it the long way.
     len: u8,
-    /// Places to go on.
+    /// Places to go on. The long way: the first symbol.
     places: u8,
     /// Where the two levels stand, from the present place. One that is not there is a level 0 at the place where the next one will come,
-    /// so that both can always be written.
+    /// so that both can always be written. The long way: `at[0]` is the length of the first symbol, without its level.
     at: [u8; 2],
     levels: [i8; 2],
     count: u8,
@@ -376,19 +376,26 @@ const fn steps(code: usize) -> [Step; 1 << STEP_BITS] {
             e.at[k] = e.places;
             k += 1;
         }
+        if e.len == 0 {
+            // No symbol is longer than the bits of the table.
+            let s = symbol(code, i as u32);
+            (e.places, e.at[0]) = (s as u8, RUN_CODES[code][s].1 as u8);
+        }
         i += 1;
     }
     t
 }
 
-/// Place and weight of each coefficient in stream order: `place << 16 | weight`, by weight set and quantiser & 3.
+/// Place and weight of each coefficient in stream order, by weight set and quantiser & 3: the weight in bits 0 to 15, the place from bit
+/// PLACE on. Of level x weight only the bits below PLACE count, so nobody has to take the place away before the product.
+const PLACE: u32 = 23;
 static ORDERED_WEIGHTS: [[[u32; 64]; 4]; 3] = {
     let mut t = [[[0; 64]; 4]; 3];
     let mut i = 0;
     while i < 3 * 4 * 64 {
         let (set, q, n) = (i / 256, i / 64 % 4, i % 64);
         let place = SCAN[n] as usize;
-        t[set][q][n] = (place as u32) << 16 | WEIGHTS[set][q][place] as u32;
+        t[set][q][n] = (place as u32) << PLACE | WEIGHTS[set][q][place] as u32;
         i += 1;
     }
     t
@@ -398,7 +405,6 @@ static ORDERED_WEIGHTS: [[[u32; 64]; 4]; 3] = {
 #[derive(Clone, Copy)]
 pub struct Reading {
     steps: &'static [Step; 1 << STEP_BITS],
-    code: usize,
     weights: &'static [u32; 64],
     shift: u32,
 }
@@ -407,7 +413,15 @@ impl Reading {
     #[inline]
     pub fn new(p: Pattern, set: usize, q: i8) -> Reading {
         let code = usize::from(p.second == 0);
-        Reading { steps: &STEPS[code], code, weights: &ORDERED_WEIGHTS[set][q as usize & 3], shift: q as u32 >> 2 }
+        Reading { steps: &STEPS[code], weights: &ORDERED_WEIGHTS[set][q as usize & 3], shift: q as u32 >> 2 }
+    }
+    /// Symbol and length at the start of the bits.
+    #[cold]
+    #[inline(never)]
+    fn first_symbol(&self, bits: u32) -> (usize, u32) {
+        let code = usize::from(std::ptr::eq(self.steps, &STEPS[1]));
+        let s = symbol(code, bits);
+        (s, RUN_CODES[code][s].1)
     }
 }
 
@@ -418,31 +432,42 @@ pub fn coefficients(bits: &mut Bits, r: &Reading, out: &mut std::mem::MaybeUnini
     let out = out.write([0; 64]);
     let mut b = bits.at;
     let (mut n, mut count) = (1usize, 0);
-    let mut put = |n: usize, level: i32| {
-        let w = r.weights[n & 63];
-        // 32 bits that wrap, rounded, of which 16 are kept.
-        let v = level.wrapping_mul(((w & 0xffff) << r.shift) as i32).wrapping_add(64) >> 7;
-        out[(w >> 16) as usize & 63] = v as i16;
-    };
-    while n < 64 {
-        // The longest symbol with its escape and level has 37 bits.
+    macro_rules! put {
+        ($w:expr, $level:expr) => {{
+            let w: u32 = $w;
+            // 32 bits that wrap, rounded, of which 16 are kept.
+            let v = (w << r.shift).wrapping_mul($level as u32).wrapping_add(64) >> 7;
+            out[(w >> PLACE) as usize & 63] = v as i16;
+        }};
+    }
+    'block: while n < 64 {
+        // The longest symbol with its escape and level has 37 bits, and a step has 11: one filling is enough for a step and either.
         b.fill();
-        let s = &r.steps[b.acc as usize & ((1 << STEP_BITS) - 1)];
-        let next = n + usize::from(s.places);
-        // Near place 63 one symbol at a time: after that place nothing follows, not even the end.
-        if s.len != 0 && next < 64 {
-            put(n + usize::from(s.at[0]), i32::from(s.levels[0]));
-            put(n + usize::from(s.at[1]), i32::from(s.levels[1]));
+        let mut s = &r.steps[b.acc as usize & ((1 << STEP_BITS) - 1)];
+        for again in [true, false] {
+            let next = n + usize::from(s.places);
+            // Near place 63 one symbol at a time: after that place nothing follows, not even the end.
+            if s.len == 0 || next >= 64 {
+                break;
+            }
+            // SAFETY: both levels stand at `next` or before it, and `next` is below 64.
+            let w = unsafe { [*r.weights.get_unchecked(n + usize::from(s.at[0])), *r.weights.get_unchecked(n + usize::from(s.at[1]))] };
+            put!(w[0], i32::from(s.levels[0]));
+            put!(w[1], i32::from(s.levels[1]));
             count += u32::from(s.count);
             n = next;
             b.drop(u32::from(s.len));
             if s.end {
-                break;
+                break 'block;
             }
-            continue;
+            if !again {
+                continue 'block;
+            }
+            s = &r.steps[b.acc as usize & ((1 << STEP_BITS) - 1)];
         }
-        let symbol = symbol(r.code, b.acc as u32);
-        b.drop(RUN_CODES[r.code][symbol].1);
+        // The long way. A step of the table that only came too near to the end has its first symbol looked for.
+        let (symbol, len) = if s.len == 0 { (usize::from(s.places), u32::from(s.at[0])) } else { r.first_symbol(b.acc as u32) };
+        b.drop(len);
         let levels = match symbol {
             RUN_END => break,
             RUN_SEVEN => 7,
@@ -463,7 +488,7 @@ pub fn coefficients(bits: &mut Bits, r: &Reading, out: &mut std::mem::MaybeUnini
             b.fill();
             let (len, v) = level_code(b.acc);
             b.drop(len);
-            put(n, v);
+            put!(r.weights[n], v);
             count += 1;
             n += 1;
         }
