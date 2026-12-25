@@ -2,14 +2,17 @@
 # Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 
 [package]
-name = "bink-gpu"
-version = "0.1.0"
+name = "binkr-gpu"
+version = "0.2.1"
 edition = "2021"
 authors = ["fxd0h <weimaraner@gmail.com>"]
 license = "GPL-3.0-only"
+repository = "https://github.com/fxd0h/binkr"
 description = "Bink 2 video on the GPU of Apple Silicon: reads a packet on the CPU and gives a plan of Metal 4 compute steps (part of binkr)"
-publish = false
 
 [dependencies]
-bink-core = { path = "../bink-core" }
-gpu-plan = { path = "../gpu-plan" }
+bink-core = { package = "binkr-core", version = "=0.2.1", path = "../bink-core" }
+gpu-plan = { package = "binkr-gpu-plan", version = "=0.2.1", path = "../gpu-plan" }
+
+[lib]
+name = "bink_gpu"

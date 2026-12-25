@@ -3,31 +3,31 @@
 version = 4
 
 [[package]]
-name = "bink-audio"
-version = "0.1.0"
-
-[[package]]
-name = "bink-core"
-version = "0.1.0"
-
-[[package]]
-name = "bink-gpu"
-version = "0.1.0"
-dependencies = [
- "bink-core",
- "gpu-plan",
-]
-
-[[package]]
 name = "binkr"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
- "bink-audio",
- "bink-core",
- "bink-gpu",
- "gpu-plan",
+ "binkr-audio",
+ "binkr-core",
+ "binkr-gpu",
+ "binkr-gpu-plan",
 ]
 
 [[package]]
-name = "gpu-plan"
-version = "0.1.0"
+name = "binkr-audio"
+version = "0.2.1"
+
+[[package]]
+name = "binkr-core"
+version = "0.2.1"
+
+[[package]]
+name = "binkr-gpu"
+version = "0.2.1"
+dependencies = [
+ "binkr-core",
+ "binkr-gpu-plan",
+]
+
+[[package]]
+name = "binkr-gpu-plan"
+version = "0.2.1"

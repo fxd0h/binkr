@@ -2,14 +2,17 @@
 # Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 
 [package]
-name = "bink-core"
-version = "0.1.0"
+name = "binkr-core"
+version = "0.2.1"
 edition = "2024"
 authors = ["fxd0h <weimaraner@gmail.com>"]
 license = "GPL-3.0-only"
+repository = "https://github.com/fxd0h/binkr"
 description = "Bink 2 video decoder core for Apple Silicon, written from a format description (part of binkr)"
-publish = false
 
 [features]
 # Times and counts by part (`bench`); the clock itself costs time.
 clock = []
+
+[lib]
+name = "bink_core"
