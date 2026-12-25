@@ -1,3 +1,5 @@
+![binkr: scattered blocks of data become a clear film frame, with its sound wave below](docs/assets/banner.webp)
+
 # binkr
 
 [![check](https://github.com/fxd0h/binkr/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/fxd0h/binkr/actions/workflows/check.yml)
