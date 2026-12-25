@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `make_file OUT [WIDTH HEIGHT FRAMES]`: writes a made-up file (random picture, random sound) to try the other examples with.
 #[path = "../tests/common/clip.rs"]
 mod clip;

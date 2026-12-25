@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Made-up files: random valid video and sound packets in a container, and the pictures and samples that they must give
 //! by the slow reference decoders. Nothing here comes from a real file.
 #![allow(dead_code)]

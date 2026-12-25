@@ -16,3 +16,6 @@ for each slice, so the CPU never waits for a picture.
 
 `tests/metal.rs` of binkr runs it in all modes. binkr decides in the mode Adaptive by packet size alone and does not use `chooser.rs`, whose
 measuring has to wait for the GPU.
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

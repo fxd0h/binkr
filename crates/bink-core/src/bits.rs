@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The bit string of a slice (01, 1.2): bit 0 of the first byte comes first.
 //!
 //! Readers call [`Bits::room`] before a piece of bounded length, then read without more checks. Near the end of the packet the rest is

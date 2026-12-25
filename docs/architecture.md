@@ -26,3 +26,6 @@ When a picture is finished, a shared event reaches the value in its ticket: `acq
 your own Metal queue can wait. The third frame overwrites the first picture, and an old ticket is then refused.
 
 `Hybrid` has one more wait. If the frame before was drawn by `Metal4`, the CPU waits for it before it touches the chroma.
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

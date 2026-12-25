@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The constants of the format (contract 07). Every correct decoder has these numbers; the arrangement made from them is ours.
 
 /// Place in the block of each coefficient in stream order. `place >> 3` is the horizontal frequency, `place & 7` the vertical one (05).

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Bink 2 video with the GPU of Apple Silicon. The CPU reads a packet into records ([`read`]); this crate then gives a plan of compute steps
 //! (`gpu_plan`) that a Metal 4 bridge carries out with `kernels.metal`. No Metal object is known here.
 //!

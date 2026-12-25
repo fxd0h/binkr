@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! What decoding costs beyond the thread that calls: for programs that compare the modes.
 use std::sync::atomic::Ordering;
 

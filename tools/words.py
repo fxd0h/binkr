@@ -1,4 +1,8 @@
-"""Looks for words that must not be published: names of games and projects, machine names, private paths, e-mail addresses.
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
+"""Looks for words that must not be published: names of games and projects, machine names, private paths, e-mail addresses
+other than the author's. Every file must name its licence and its author.
 
 The names are kept as hashes, so that this list does not publish them itself. To add one:
     python3 tools/words.py --hash "some name"
@@ -51,6 +55,10 @@ PATTERNS = {
     "machine on a private net": r"\b(?:10|192\.168)\.\d+\.\d+(?:\.\d+)?\b|\b[\w-]+\.local\b",
 }
 MOST_WORDS = 4
+OWNER = "fxd0h <weimaraner@gmail.com>"
+HEAD = ("SPDX-License-Identifier: GPL-3.0-only", "Copyright (C) 2026 " + OWNER)
+NO_HEAD = ("LICENSE", "Cargo.lock")
+PICTURE = re.compile(r"docs/assets/[\w-]+\.(?:png|jpg|webp)")
 
 
 def mark(name):
@@ -64,13 +72,19 @@ def main():
     found = files = 0
     for path in filter(None, listed.split("\0")):
         files += 1
+        if PICTURE.fullmatch(path):
+            continue
         with open(path, "rb") as f:
             data = f.read()
         if b"\0" in data:
             print(f"{path}: not a text")
             found += 1
             continue
-        for number, line in enumerate([path] + data.decode("utf-8").splitlines()):
+        text = data.decode("utf-8")
+        if path not in NO_HEAD and not all(line in text for line in HEAD):
+            print(f"{path}: no licence and author line")
+            found += 1
+        for number, line in enumerate([path] + text.replace(OWNER, "").splitlines()):
             hits = [] if path == "tools/words.py" else [name for name, p in PATTERNS.items() if re.search(p, line)]
             words = re.findall(r"[a-z0-9]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", line).lower())
             if any(mark("".join(words[i:j])) in HASHES for i in range(len(words)) for j in range(i + 1, min(i + MOST_WORDS, len(words)) + 1)):

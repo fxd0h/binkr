@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Writes random valid packets, so that the decoder can be tested and timed without any video file. It is no encoder: what the bits show is
 //! noise, but every form of every code turns up, and the mix can look like a still, a pan or a key frame.
 use crate::tables::*;

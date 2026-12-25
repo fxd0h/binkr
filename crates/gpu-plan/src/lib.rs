@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The border between the video format and Metal. The format side fills in this plain data and knows no Metal object; the
 //! bridge (`binkr::metal4`) carries it out and knows nothing about the format.
 

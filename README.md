@@ -195,3 +195,8 @@ Claude also joined the parts and wrote the subtitle search, the container checks
 ## Licence
 
 GNU General Public License, version 3 only (`GPL-3.0-only`), for all parts. See [LICENSE](LICENSE).
+
+Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

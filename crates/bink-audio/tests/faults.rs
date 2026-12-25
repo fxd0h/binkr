@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Puts one fault after another into the fast decoder; the comparison must see each of them.
 //! `cargo test --features faults --test faults`
 #![cfg(feature = "faults")]

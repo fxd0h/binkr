@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 use std::time::Instant;
 
 use binkr::{BackendMode, Decoder, OpenConfig};

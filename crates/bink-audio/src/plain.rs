@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The slow decoder: every rule of the format written down as directly as possible, the
 //! transform as its defining sum in binary64. Nothing here is shared with the fast decoder
 //! except the tables and limits of [`crate::format`].

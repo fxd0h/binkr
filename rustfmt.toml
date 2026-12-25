@@ -1,2 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 max_width = 160
 use_small_heuristics = "Max"

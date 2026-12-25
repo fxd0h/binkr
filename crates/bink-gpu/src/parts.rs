@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Reads the slices of a packet at the same time. Nothing in a slice needs another one for reading (01, 1.3), so each is read as a
 //! small picture of its own, and the pieces are put together afterwards.
 use crate::read::{Grid, Levels, Reader, Records};

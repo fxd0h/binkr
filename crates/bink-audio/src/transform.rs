@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 // The cosine transform of §6, in binary32 with NEON.
 //
 // Derivation (own). With N = 2M, take the samples in the order v = y0 y2 y4 .. y5 y3 y1. Their

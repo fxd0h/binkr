@@ -61,3 +61,6 @@ Exit code: 0 all packets whole, 1 some damaged, 2 not decoded. FILE is a contain
     time-audio [PACKET-FILE-TO-WRITE]
 
 times the decoder against the plain one, and the transform against Accelerate's.
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

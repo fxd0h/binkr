@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Metal 4: buffers that CPU and GPU share, the shared event, and a runner for compute steps.
 //!
 //! This side knows nothing about the video format: it carries out the steps of a `gpu_plan`.

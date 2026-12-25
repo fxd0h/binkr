@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The C API (`binkr_*`) of `include/binkr.h`.
 
 // Every function says in the header what its pointers must be.

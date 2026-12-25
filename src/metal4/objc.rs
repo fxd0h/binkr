@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Zero-dependency Objective-C runtime and Metal 4 C-ABI bindings.
 //!
 //! Uses only Apple's system `libobjc`, `Foundation`, and `Metal` frameworks.

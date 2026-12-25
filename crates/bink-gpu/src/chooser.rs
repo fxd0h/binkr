@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Adaptive: which way takes the next frame. The cost of each way is learned from the frames before, as a fixed part and a part that grows
 //! with the packet; a way that was not used for long is tried again.
 

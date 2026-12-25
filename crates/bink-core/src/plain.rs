@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The format as the contract tells it, one step after another over the whole picture, without any speed: the reference of the tests.
 //! It shares the constants, the frame flags and the layout with the fast walk, nothing else.
 use crate::tables::*;

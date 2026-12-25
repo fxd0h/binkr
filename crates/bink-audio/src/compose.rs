@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Writes packets that keep every rule of the format, from a random source with a seed.
 //! For tests and timing only: this is not an encoder of sound.
 

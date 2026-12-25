@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Checks that the tests share. The made-up files come from `clip`.
 #![allow(dead_code, unused_imports)]
 mod clip;

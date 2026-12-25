@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `binkr`: Bink 2 video and Bink Audio decoder for Apple Silicon.
 //!
 //! A Rust API ([`Decoder`], [`BackendMode`], [`FrameView`], [`FrameTicket`]) and a small C API (`binkr_*`, in

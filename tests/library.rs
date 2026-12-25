@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! For programs that bring their own memory and files: planes, readers, key frames, colour, and the sound apart from the picture.
 mod common;
 use binkr::{file_length, BackendMode, BinkrError, ColourFactors, Decoder, OpenConfig, PlaneMut, PlanesMut, Reader};

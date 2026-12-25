@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The three ways after a jump, as the crate's front page defines them, and memory per packet.
 mod common;
 use common::stream;
