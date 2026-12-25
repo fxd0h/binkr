@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="t">Two frames in flight, and what each mode does</title>
+  <desc id="d">The CPU reads frame 1 while the GPU draws frame 0. Your program uses frame 0 once the shared event says that it is finished, and then submits frame 2, which takes the memory of frame 0. Below: what the CPU and the GPU do in Cpu, Metal4, Hybrid and Adaptive.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0b101b"/><stop offset="100%" stop-color="#111827"/></linearGradient>
+    <marker id="a0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dbe4f0"/></marker>
+  </defs>
+  <rect width="1200" height="800" rx="16" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="798" rx="15" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <text x="44" y="54" fill="#f8fafc" font-size="26" font-weight="700">Two frames in flight, and what each mode does</text>
+  <text x="44" y="84" fill="#a9b6c9" font-size="17">Metal4, drawn as a schedule. Lengths are not to scale; the two colours are the two pictures, used in turn.</text>
+  <text x="44" y="154" fill="#f8fafc" font-size="18" font-weight="700">Your program</text>
+  <text x="44" y="177" fill="#a9b6c9" font-size="16">shows, samples</text>
+  <line x1="190" y1="200" x2="1156" y2="200" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="44" y="238" fill="#f8fafc" font-size="18" font-weight="700">CPU</text>
+  <text x="44" y="261" fill="#a9b6c9" font-size="16">reads the bits</text>
+  <line x1="190" y1="284" x2="1156" y2="284" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="44" y="322" fill="#f8fafc" font-size="18" font-weight="700">GPU queue</text>
+  <text x="44" y="345" fill="#a9b6c9" font-size="16">draws the planes</text>
+  <line x1="190" y1="368" x2="1156" y2="368" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="190" y="212" width="80" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="230.0" y="249" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Read 0</text>
+  <rect x="292" y="212" width="80" height="60" rx="8" fill="#2a1a30" stroke="#c86fc9" stroke-width="2"/>
+  <text x="332.0" y="249" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Read 1</text>
+  <rect x="662" y="212" width="80" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="702.0" y="249" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Read 2</text>
+  <rect x="896" y="212" width="80" height="60" rx="8" fill="#2a1a30" stroke="#c86fc9" stroke-width="2"/>
+  <text x="936.0" y="249" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Read 3</text>
+  <rect x="310" y="296" width="220" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="420.0" y="333" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Draw 0</text>
+  <rect x="540" y="296" width="220" height="60" rx="8" fill="#2a1a30" stroke="#c86fc9" stroke-width="2"/>
+  <text x="650.0" y="333" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Draw 1</text>
+  <rect x="770" y="296" width="220" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="880.0" y="333" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Draw 2</text>
+  <rect x="1000" y="296" width="156" height="60" rx="8" fill="#2a1a30" stroke="#c86fc9" stroke-width="2"/>
+  <text x="1078.0" y="333" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Draw 3</text>
+  <rect x="556" y="128" width="80" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="596.0" y="165" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Use 0</text>
+  <rect x="790" y="128" width="80" height="60" rx="8" fill="#2a1a30" stroke="#c86fc9" stroke-width="2"/>
+  <text x="830.0" y="165" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Use 1</text>
+  <rect x="1020" y="128" width="80" height="60" rx="8" fill="#2b2517" stroke="#e2b340" stroke-width="2"/>
+  <text x="1060.0" y="165" fill="#f8fafc" font-size="17" font-weight="700" text-anchor="middle">Use 2</text>
+  <path d="M 262 272 V 326 H 306" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <path d="M 520 296 V 158 H 552" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <path d="M 752 296 V 158 H 786" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <path d="M 982 296 V 158 H 1016" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <path d="M 626 188 V 242 H 658" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <path d="M 860 188 V 242 H 892" fill="none" stroke="#dbe4f0" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#a0)"/>
+  <text x="44" y="404" fill="#a9b6c9" font-size="16">A new frame is predicted from the picture before it, so the draws run one after another. The shared event says when a picture is</text>
+  <text x="44" y="428" fill="#a9b6c9" font-size="16">finished. Frame 2 takes the memory of frame 0, so finish with a picture before you submit the frame after the next.</text>
+  <line x1="44" y1="456" x2="1156" y2="456" stroke="#3b4d6b" stroke-width="1.5"/>
+  <text x="44" y="484" fill="#a9b6c9" font-size="16" font-weight="700">MODE</text>
+  <text x="190" y="484" fill="#a9b6c9" font-size="16" font-weight="700">CPU</text>
+  <text x="600" y="484" fill="#a9b6c9" font-size="16" font-weight="700">GPU, AT THE SAME TIME</text>
+  <text x="890" y="484" fill="#a9b6c9" font-size="16" font-weight="700">TWO IN FLIGHT</text>
+  <rect x="44" y="500" width="122" height="54" rx="10" fill="#13233d" stroke="#338ced" stroke-width="2"/>
+  <text x="105" y="534" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">Cpu</text>
+  <text x="190" y="522" fill="#dbe4f0" font-size="17">reads and draws all planes,</text>
+  <text x="190" y="546" fill="#dbe4f0" font-size="17">one core</text>
+  <text x="600" y="533" fill="#dbe4f0" font-size="17">nothing</text>
+  <text x="890" y="522" fill="#dbe4f0" font-size="17">no gain: submit returns</text>
+  <text x="890" y="546" fill="#dbe4f0" font-size="17">with a finished picture</text>
+  <rect x="44" y="566" width="122" height="54" rx="10" fill="#2f1c17" stroke="#e76624" stroke-width="2"/>
+  <text x="105" y="600" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">Metal4</text>
+  <text x="190" y="599" fill="#dbe4f0" font-size="17">reads the bits, up to three threads</text>
+  <text x="600" y="599" fill="#dbe4f0" font-size="17">all planes</text>
+  <text x="890" y="588" fill="#dbe4f0" font-size="17">CPU reads the next frame</text>
+  <text x="890" y="612" fill="#dbe4f0" font-size="17">while the GPU draws</text>
+  <rect x="44" y="632" width="122" height="54" rx="10" fill="#0d2a2b" stroke="#00a888" stroke-width="2"/>
+  <text x="105" y="666" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">Hybrid</text>
+  <text x="190" y="654" fill="#dbe4f0" font-size="17">reads the bits, up to three threads,</text>
+  <text x="190" y="678" fill="#dbe4f0" font-size="17">then draws both chroma planes</text>
+  <text x="600" y="665" fill="#dbe4f0" font-size="17">luma, alpha, HDR</text>
+  <text x="890" y="665" fill="#dbe4f0" font-size="17">the same</text>
+  <rect x="44" y="698" width="122" height="54" rx="10" fill="#211f3f" stroke="#9887ef" stroke-width="2"/>
+  <text x="105" y="732" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">Adaptive</text>
+  <text x="190" y="720" fill="#dbe4f0" font-size="17">light frames: all of it, as Cpu</text>
+  <text x="190" y="744" fill="#dbe4f0" font-size="17">others: reads the bits, as Metal4</text>
+  <text x="600" y="720" fill="#dbe4f0" font-size="17">all planes of key frames and</text>
+  <text x="600" y="744" fill="#dbe4f0" font-size="17">packets over 17,000 bytes</text>
+  <text x="890" y="720" fill="#dbe4f0" font-size="17">on the frames that</text>
+  <text x="890" y="744" fill="#dbe4f0" font-size="17">Metal4 takes</text>
+  <text x="44" y="780" fill="#a9b6c9" font-size="16">In every mode the CPU alone decodes a frame that has more coefficients than the GPU's buffers hold.</text>
+</svg>

@@ -13,6 +13,10 @@ This project is not affiliated with Epic Games or RAD.
 - Subtitles from an SRT file: the text for a time, and the time of the next change.
 - A Metal 4 shader that turns the planes into RGB, for your own render or compute pass.
 
+<img src="docs/assets/architecture.svg" alt="From a file through the reader and one of four modes to planes and sound samples" width="100%">
+
+[docs/architecture.md](docs/architecture.md) goes through this picture part by part.
+
 ### Four modes
 
 The mode can change between any two frames, and the pictures are the same in all of them.
@@ -24,6 +28,8 @@ The mode can change between any two frames, and the pictures are the same in all
 | `Hybrid` | luma, alpha and HDR on the GPU, chroma on the CPU at the same time |
 | `Adaptive` | light frames as `Cpu`; key frames, and packets over 17,000 bytes, as `Metal4` |
 
+<img src="docs/assets/pipeline.svg" alt="Schedule of two frames in flight, and the work of CPU and GPU in each mode" width="100%">
+
 Mean times of a frame in ms, over 43 real files (18,284 frames, most of them 1920x1080) on an M5 Pro with nothing else running:
 
 | mode | CPU time, all threads | to the finished picture, one frame in flight | for each frame, two in flight |
@@ -31,6 +37,8 @@ Mean times of a frame in ms, over 43 real files (18,284 frames, most of them 192
 | `Cpu` | 0.52 | 0.52 | 0.52 |
 | `Metal4` | 0.44 | 0.55 | 0.28 |
 | `Hybrid` | 0.71 | 0.55 | 0.36 |
+
+<img src="docs/assets/times.svg" alt="The times of the table above as bars" width="100%">
 
 - `Metal4` pays when two frames are in flight, or when CPU time matters more than the GPU's. For one small or light frame at a time `Cpu` is better.
 - `Hybrid` costs the most CPU time and is slower than `Metal4` with two frames in flight. It beats `Cpu` only with two frames
