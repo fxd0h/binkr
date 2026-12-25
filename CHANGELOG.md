@@ -1,5 +1,13 @@
 # Changes
 
+## Not released
+
+For programs that bring their own memory and files: `copy_frame` and `decode_next_frame_into` put pictures into planes of the caller,
+`from_reader` reads through a trait (in C through three functions), `from_memory` uses a file in memory in place, and `file_length` tells its
+length from the first bytes. `decode_sound` with `separate_sound` gives the sound apart from the picture. `times` tells the
+CPU time of helper threads and the GPU time. Also key-frame questions, colour factors and
+`leave_out_alpha`. `OpenConfig` has two new fields, so write `..Default::default()` in it. In C the two spare bytes of `BinkrOpenConfig` have become `separate_sound` and `leave_out_alpha`.
+
 ## 0.2.0
 
 The video core and the audio decoder were written anew, for the CPU and for Metal 4. The Rust and C APIs keep their names. New:

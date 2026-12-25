@@ -313,3 +313,15 @@ pub unsafe fn describe_error(err: Id) -> String {
     }
     CStr::from_ptr(cstr).to_string_lossy().into_owned()
 }
+
+#[inline(always)]
+pub unsafe fn msg0_f64(obj: Id, s: Sel) -> f64 {
+    let f: unsafe extern "C" fn(Id, Sel) -> f64 = core::mem::transmute(objc_msgSend as *const ());
+    f(obj, s)
+}
+
+#[inline(always)]
+pub unsafe fn msg3_void_ptr_usize_id(obj: Id, s: Sel, a: *const Id, b: usize, c: Id) {
+    let f: unsafe extern "C" fn(Id, Sel, *const Id, usize, Id) = core::mem::transmute(objc_msgSend as *const ());
+    f(obj, s, a, b, c)
+}

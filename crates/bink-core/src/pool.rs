@@ -1,11 +1,24 @@
 //! Threads that wait between frames, for the option of decoding slices side by side. The total work does not get less by it.
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 unsafe extern "C" {
     fn qos_class_self() -> u32;
     fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    fn clock_gettime_nsec_np(clock: u32) -> u64;
+}
+
+/// If the helpers of all pools add up their CPU time. Off, it costs nothing.
+pub static COUNT_TIME: AtomicBool = AtomicBool::new(false);
+/// Nanoseconds that the helpers worked while [`COUNT_TIME`] was on.
+pub static HELPER_TIME: AtomicU64 = AtomicU64::new(0);
+
+/// CPU time of this thread in nanoseconds.
+pub fn thread_time() -> u64 {
+    const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+    // SAFETY: a plain call of the system.
+    unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 }
 
 /// A call for each number below `count`, with the address of the closure and the function that knows its type.
@@ -75,7 +88,11 @@ impl Pool {
                         seen = s.round;
                         let task = s.task;
                         drop(s);
+                        let start = COUNT_TIME.load(Ordering::Relaxed).then(thread_time);
                         let fine = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task.into_iter().for_each(|t| shared.work(t)))).is_ok();
+                        if let Some(start) = start {
+                            HELPER_TIME.fetch_add(thread_time() - start, Ordering::Relaxed);
+                        }
                         let mut s = shared.state.lock().unwrap();
                         s.panicked |= !fine;
                         s.busy -= 1;

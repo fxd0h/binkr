@@ -12,10 +12,13 @@ pub mod c_api;
 mod io;
 pub mod metal4;
 mod subtitles;
+mod times;
 pub mod types;
 
 pub use api::Decoder;
+pub use io::{file_length, Reader};
 pub use metal4::ycbcr_metal4_shader;
+pub use times::{count_times, times, Times};
 pub use types::*;
 
 /// Compiles the example in the README.

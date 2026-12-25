@@ -14,6 +14,74 @@ static uint64_t hash(uint64_t h, const BinkrPlane* p) {
     return h;
 }
 
+static size_t read_file(void* user, uint8_t* to, size_t bytes) { return fread(to, 1, bytes, *(FILE**)user); }
+static void seek_file(void* user, uint64_t position) { fseek(*(FILE**)user, (long)position, SEEK_SET); }
+static void close_file(void* user) { fclose(*(FILE**)user); *(FILE**)user = NULL; }
+
+/* The functions for memory and files of the caller, against the ones above. */
+static int check_library(const char* path) {
+    FILE* file = fopen(path, "rb");
+    NEED(file);
+    NEED(fseek(file, 0, SEEK_END) == 0);
+    size_t size = (size_t)ftell(file);
+    rewind(file);
+    uint8_t* bytes = malloc(size);
+    NEED(bytes && fread(bytes, 1, size, file) == size);
+    NEED(binkr_file_length(bytes, 8) == size && binkr_file_length(bytes, 7) == 0);
+
+    BinkrTimes times = { 1, 1 };
+    binkr_get_times(&times);
+    NEED(times.helpers == 0 && times.gpu == 0);
+    BinkrOpenConfig cfg = { .separate_sound = 1 };
+    BinkrReader reader = { &file, read_file, seek_file, close_file };
+    BinkrReader none = { &file, NULL, seek_file, close_file };
+    BinkrDecoder *a = NULL, *b = NULL;
+    NEED(binkr_open_reader(&none, &cfg, &a) == BINKR_ERR_INVALID_ARG && file);
+    NEED(binkr_open_reader(&reader, &cfg, &a) == BINKR_OK);
+    NEED(binkr_open_memory_in_place(bytes, 0, &cfg, &b) == BINKR_OK);
+    BinkrVideoInfo info;
+    NEED(binkr_get_info(a, &info) == BINKR_OK && info.has_alpha);
+    BinkrColourFactors colour;
+    NEED(binkr_get_colour_factors(a, &colour) == BINKR_OK && colour.add[3] == 1 && colour.luma[0] > 1.16f);
+    NEED(binkr_is_key_frame(a, 4) == 1 && binkr_is_key_frame(a, 5) == 0);
+    NEED(binkr_key_frame_before(a, 7) == 4 && binkr_nearest_key_frame(a, 7) == 8 && binkr_nearest_key_frame(a, 2) == 0);
+    for (uint32_t i = 0; i < info.frame_count; i++) {
+        BinkrTicket ticket;
+        BinkrFrame frame;
+        NEED(binkr_submit_next_frame(a, &ticket) == BINKR_OK && binkr_decode_next_frame(b, &frame) == BINKR_OK);
+        const BinkrPlane* want[5] = { &frame.y, &frame.cr, &frame.cb, &frame.alpha, &frame.hdr };
+        BinkrOutPlane mine[5] = { { 0 } };
+        for (int p = 0; p < 4; p++) {
+            uint32_t half = p == 1 || p == 2;
+            mine[p].pitch = (info.buf_width >> half) + 13;
+            mine[p].size = mine[p].pitch * (info.buf_height >> half);
+            NEED((mine[p].data = malloc(mine[p].size)));
+        }
+        mine[0].size /= 2;
+        NEED(binkr_copy_frame(a, &ticket, mine) == BINKR_ERR_INVALID_ARG);
+        mine[0].size *= 2;
+        NEED(binkr_copy_frame(a, &ticket, mine) == BINKR_OK);
+        for (int p = 0; p < 4; p++) {
+            BinkrPlane got = { mine[p].data, want[p]->width, want[p]->height, mine[p].pitch, NULL, 0 };
+            NEED(hash(1, &got) == hash(1, want[p]));
+            free(mine[p].data);
+        }
+        ptrdiff_t n = binkr_sound_samples(a, i, 1);
+        int16_t *x = calloc((size_t)n + 1, 2), *y = calloc((size_t)n + 1, 2);
+        NEED(n >= 0 && x && y && binkr_decode_sound(a, i, 1, x, (size_t)n) == 2 * n && binkr_decode_audio(b, 1, y, (size_t)n) == 2 * n);
+        for (ptrdiff_t s = 0; s < n; s++) NEED(x[s] == y[s]);
+        free(x);
+        free(y);
+    }
+    binkr_restart_sound(a);
+    binkr_close(b);
+    NEED(file);
+    binkr_close(a);
+    NEED(!file);
+    free(bytes);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     NEED(argc == 3);
     BinkrOpenConfig cfg = { .backend = (uint32_t)atoi(argv[2]) };
@@ -68,11 +136,13 @@ int main(int argc, char** argv) {
     NEED(binkr_ycbcr_metal4_shader(&shader) && shader > 1000);
     binkr_close(d);
     free(pcm);
+    NEED(check_library(argv[1]) == 0);
 
     printf("%ux%u %u %u %u/%u %llx %lld\n", info.width, info.height, info.frame_count, info.audio_track_count, info.fps_num, info.fps_den,
            (unsigned long long)h, sound);
     printf("%zu %zu %zu %zu %zu %zu %zu %zu %zu %zu\n", sizeof(BinkrOpenConfig), sizeof(BinkrVideoInfo), sizeof(BinkrAudioTrackInfo), sizeof(BinkrPlane),
            sizeof(BinkrFrame), sizeof(BinkrTicket), offsetof(BinkrVideoInfo, audio_track_count), offsetof(BinkrVideoInfo, hdr_exposure),
            offsetof(BinkrFrame, fence_value), offsetof(BinkrTicket, fence_value));
+    printf("%zu %zu %zu\n", sizeof(BinkrReader), sizeof(BinkrOutPlane), sizeof(BinkrColourFactors));
     return 0;
 }
