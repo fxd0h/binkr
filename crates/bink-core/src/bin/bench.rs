@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 
-//! `bench FILE [PASSES] [THREADS]`: decodes the clip several times and prints, a frame: the wall time (for each frame the best pass; also the
+//! `bench FILE [PASSES] [THREADS] [FRAMES]`: decodes the clip, or its first frames, several times and prints, a frame: the wall time (for each frame the best pass; also the
 //! median pass), the CPU time, instructions and cycles of the process. With the feature `clock` also time and counts by part.
 use bink_core::*;
 
@@ -33,7 +33,8 @@ fn main() {
     let l = d.layout().clone();
     let mut two = [(); 2].map(|_| Picture::new(&l, &f.setup));
     let mut held = [None; 2];
-    let mut best = vec![u128::MAX; f.len()];
+    let frames = a.get(3).map_or(f.len(), |v| v.parse().expect("frames")).min(f.len());
+    let mut best = vec![u128::MAX; frames];
     let mut whole = vec![];
     let mut used = [0; 3];
     for pass in 0..passes + 1 {
@@ -60,16 +61,16 @@ fn main() {
         let after = usage();
         whole.push(sum);
         (0..3).for_each(|i| used[i] += after[i] - before[i]);
-        if f.len() % 2 == 1 {
+        if frames % 2 == 1 {
             held = [None; 2];
         }
     }
     whole.sort();
-    let n = f.len() as f64;
+    let n = frames as f64;
     let each = |v: u64| v as f64 / n / passes as f64;
     println!(
         "{} {}x{} frames={} passes={passes} best_ms={:.3} median_ms={:.3} cpu_ms={:.3} instructions_k={:.0} cycles_k={:.0}",
-        a[0].rsplit('/').next().unwrap(), f.setup.width, f.setup.height, f.len(), best.iter().sum::<u128>() as f64 / 1e6 / n, whole[passes / 2] as f64 / 1e6 / n, each(used[0]) * 125.0 / 3.0 / 1e6, each(used[1]) / 1e3, each(used[2]) / 1e3
+        a[0].rsplit('/').next().unwrap(), f.setup.width, f.setup.height, frames, best.iter().sum::<u128>() as f64 / 1e6 / n, whole[passes / 2] as f64 / 1e6 / n, each(used[0]) * 125.0 / 3.0 / 1e6, each(used[1]) / 1e3, each(used[2]) / 1e3
     );
     #[cfg(feature = "clock")]
     unsafe {
