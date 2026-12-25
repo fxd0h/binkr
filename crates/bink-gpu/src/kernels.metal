@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 // Bink 2 on the GPU. "(06, 6.3)" names a part and section of the format contract.
 //
 // The CPU has read the packet. Here are only samples, and the DC values that need them. Every kernel checks list places, macroblock

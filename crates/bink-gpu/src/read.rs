@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Reads a packet into records: a word, a DC value and a place in the coefficients for each block; kind and vectors for each macroblock.
 //! Only the coefficients that were sent are kept. "(02, 2.4)" names a part and section of the format contract.
 use bink_core::bits::{Bits, Cursor, Tail};

@@ -1,4 +1,13 @@
+![binkr: scattered blocks of data become a clear film frame, with its sound wave below](docs/assets/banner.webp)
+
 # binkr
+
+[![check](https://github.com/fxd0h/binkr/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/fxd0h/binkr/actions/workflows/check.yml)
+[![version](https://img.shields.io/github/v/tag/fxd0h/binkr?label=version)](https://github.com/fxd0h/binkr/tags)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
+[![rust](https://img.shields.io/badge/rust-%E2%89%A5%201.88-orange)](Cargo.toml)
+![platform](https://img.shields.io/badge/macOS-Apple%20Silicon-black?logo=apple)
+![API](https://img.shields.io/badge/API-Rust%20%7C%20C-informational)
 
 Decoder for Bink 2 video and Bink Audio on Apple Silicon Macs. It is a library in Rust with a Rust and a C API, uses NEON, has no
 dependencies outside this repository, and can put its pictures straight into Metal buffers that the GPU reads without a copy.
@@ -188,3 +197,8 @@ Claude also joined the parts and wrote the subtitle search, the container checks
 ## Licence
 
 GNU General Public License, version 3 only (`GPL-3.0-only`), for all parts. See [LICENSE](LICENSE).
+
+Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

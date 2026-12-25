@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `judge FILE OUT [--slow]`: decodes every frame and writes one line a plane and frame: frame, plane, hash, or the error of the frame.
 //!
 //! Planes are numbered in the order of the file (0 luma, 1 first chroma, 2 second chroma, 3 alpha). The hash covers the visible size:

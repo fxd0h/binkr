@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `judge-audio [--plain] FILE OUT`: decodes every sound track of FILE. Into the folder OUT go the
 //! raw samples of each track (`track-0.s16`, interleaved, little-endian) and `hashes.txt`.
 //! Exit code 0 = all packets whole, 1 = a packet was damaged, 2 = not decoded.

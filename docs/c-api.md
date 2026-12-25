@@ -129,3 +129,6 @@ Returns a static pointer to the MSL 4.0 YCbCr sampling shader (not null-terminat
 | `BINKR_ERR_EOF` | `-6` | End of stream |
 | `BINKR_ERR_METAL_UNAVAILABLE` | `-7` | Metal 4 device/API unavailable |
 | `BINKR_ERR_INVALID_ARG` | `-8` | Null pointer or invalid argument |
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

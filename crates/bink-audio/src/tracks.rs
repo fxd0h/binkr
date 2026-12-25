@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Input for the judge and a hash that others can check with `shasum -a 256`.
 //!
 //! A *packet file* is this crate's own plain list: the text `PKTAUDIO`, then little-endian

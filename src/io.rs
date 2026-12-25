@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Where the bytes come from: a file, memory, or a reader of the caller.
 
 use std::fs::File;

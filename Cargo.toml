@@ -1,9 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 [package]
 name = "binkr"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
-authors = ["fxd0h"]
+authors = ["fxd0h <weimaraner@gmail.com>"]
 license = "GPL-3.0-only"
 description = "Bink 2 video and Bink Audio decoder for Apple Silicon, with a Rust and a C API"
 repository = "https://github.com/fxd0h/binkr"

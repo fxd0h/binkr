@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The fast decoder: coefficients, transform, overlap and interleaving for one block after
 //! another, all in buffers made once: about 57 KB for stereo at 48 kHz, factors included, which is
 //! less than the first-level cache of a fast core.

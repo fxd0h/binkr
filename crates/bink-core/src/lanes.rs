@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Eight 16-bit numbers that are added, subtracted and shifted like one, so that the formulas of the format can be written as they stand.
 //! Everything wraps; the compiler joins shifts and sums into single instructions.
 use std::arch::aarch64::*;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The fast walk against the plain reference on random streams of many shapes.
 use bink_core::maker::{Mix, Random, packet};
 use bink_core::*;

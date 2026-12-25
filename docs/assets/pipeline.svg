@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="t">Two frames in flight, and what each mode does</title>
   <desc id="d">The CPU reads frame 1 while the GPU draws frame 0. Your program uses frame 0 once the shared event says that it is finished, and then submits frame 2, which takes the memory of frame 0. Below: what the CPU and the GPU do in Cpu, Metal4, Hybrid and Adaptive.</desc>

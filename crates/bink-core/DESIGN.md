@@ -31,3 +31,6 @@ positions are checked. On an error the picture is unfinished and the serials are
 **Parts** (one file each, so that a change of the contract stays local): `tables` 07, `bits`, `syntax` 01 to 04.1, `motion` 04, `transform` 05,
 `smooth` 06, `walk` = the order of work, `pool` = the threads, `lanes` = eight 16-bit numbers as one, `plain` = the same format written slowly, whole picture by whole picture (test reference),
 `maker` = random valid streams, `container` + `bin/judge` = files.
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

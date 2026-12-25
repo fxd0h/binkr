@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Decoder for Bink Audio packets (cosine transform, second coefficient revision) on Apple Silicon.
 //!
 //! Open a [`Decoder`] with rate, channels and [`Revision`]; then one packet in, interleaved 16-bit samples

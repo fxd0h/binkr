@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 #![allow(dead_code)]
 use packet_audio::compose::*;
 use packet_audio::format::Layout;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! A Bink 2 video decoder core (revisions f to n) for Apple Silicon. See `DESIGN.md`; "(04, 4.3)" in a comment names a part and
 //! section of the format contract that the code was written from.
 //!

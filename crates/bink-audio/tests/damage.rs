@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Damaged packets: cut, flipped, random, wrong length. FUZZ_ROUNDS makes the run longer.
 mod common;
 use common::*;

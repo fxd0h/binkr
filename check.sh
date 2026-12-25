@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 # Everything that must hold before a push: format, clippy, tests, examples, words.
 #   ./check.sh          all but the test of the Metal bridge alone
 #   ./check.sh --gpu    that one too

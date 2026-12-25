@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Just enough of the file (01, 1.1) to walk through the video packets.
 use crate::Setup;
 

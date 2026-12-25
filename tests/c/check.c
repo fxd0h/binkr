@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 /* Walks through a file with every function of the C API and prints what the Rust side compares. */
 #include <stddef.h>
 #include <stdio.h>

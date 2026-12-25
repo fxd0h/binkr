@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Hybrid: both chroma planes on the CPU, from the records that the reader left, while the GPU draws the luma.
 use crate::read::{dc_values, place, Grid};
 use crate::samples;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `time-audio [PACKET-FILE-TO-WRITE]`: time per second of sound, fast against plain, and the own
 //! transform against the system's (Accelerate) cosine transform. Best and median of many rounds.
 

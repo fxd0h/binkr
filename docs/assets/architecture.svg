@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" width="1200" height="790" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="t">How binkr is built</title>
   <desc id="d">A file or memory feeds the reader. It gives the video part of each packet to one of four modes and the sound part to the sound decoder. Cpu draws into the planes itself, Metal4 and Hybrid go through a Metal 4 queue. Your program gets planes and samples through a Rust or a C interface.</desc>

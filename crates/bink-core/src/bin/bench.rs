@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `bench FILE [PASSES] [THREADS]`: decodes the clip several times and prints, a frame: the wall time (for each frame the best pass; also the
 //! median pass), the CPU time, instructions and cycles of the process. With the feature `clock` also time and counts by part.
 use bink_core::*;

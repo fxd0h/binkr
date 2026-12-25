@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Facts of the format that both decoders share: sizes, tables, limits, errors.
 
 use std::fmt;

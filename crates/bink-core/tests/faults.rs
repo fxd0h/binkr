@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Damaged packets: an error or a wrong picture, but no access outside the packet or the planes, and a clean start afterwards.
 //!
 //! Every buffer lies against a page that cannot be touched: its end (or, in the other half of the runs, its start) is the page's edge.

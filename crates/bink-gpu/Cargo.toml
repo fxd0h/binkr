@@ -1,8 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 [package]
 name = "bink-gpu"
 version = "0.1.0"
 edition = "2021"
-authors = ["fxd0h"]
+authors = ["fxd0h <weimaraner@gmail.com>"]
 license = "GPL-3.0-only"
 description = "Bink 2 video on the GPU of Apple Silicon: reads a packet on the CPU and gives a plan of Metal 4 compute steps (part of binkr)"
 publish = false

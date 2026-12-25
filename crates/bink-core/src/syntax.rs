@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! What the bits mean: frame flags, edge lists, types, vectors, quantisers, patterns, DC differences, coefficients (01, 02, 03 3.1, 04 4.1).
 use crate::bits::Bits;
 use crate::tables::*;

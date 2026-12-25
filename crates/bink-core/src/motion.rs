@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Vectors and the prediction from the previous picture (04).
 use crate::syntax::{FrameFlags, Vector};
 use crate::lanes::Lanes;

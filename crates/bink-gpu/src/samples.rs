@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Inverse transform for the chroma that the CPU draws (05).
 use std::arch::aarch64::*;
 

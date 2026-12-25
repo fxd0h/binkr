@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The order of work: one walk over the macroblock rows that reads, predicts, transforms and writes, with the smoothing one block row
 //! behind it.
 //!

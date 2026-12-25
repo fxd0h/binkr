@@ -13,3 +13,6 @@ CPU time of helper threads and the GPU time. Also key-frame questions, colour fa
 The video core and the audio decoder were written anew, for the CPU and for Metal 4. The Rust and C APIs keep their names. New:
 `backend_in_use`, subtitles from SRT files, the example `checksum`, and tests that need no video file. Tickets of overwritten pictures are
 now refused. The first Bink Audio coding is not supported.
+
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->

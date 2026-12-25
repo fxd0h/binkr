@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The modes with shared Metal buffers, and the runner for compute steps. Needs a Mac with Metal 4.
 mod common;
 use binkr::metal4::{Metal4Context, Metal4VideoState};

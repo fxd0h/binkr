@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Where the time goes: only with the feature `clock`, else nothing of this is in the program.
 //!
 //! `lap(part)` gives the time since the lap before to `part`. `add(count, n)` counts events.

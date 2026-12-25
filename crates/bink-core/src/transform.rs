@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! From coefficients to samples (05).
 use crate::lanes::{Lanes, butterfly, turn};
 use std::arch::aarch64::*;

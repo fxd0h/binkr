@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Compiles C programs against the header and the built library, and compares what they say with the Rust API.
 mod common;
 use binkr::c_api::*;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! `checksum FILE [cpu|metal4|hybrid|adaptive] [1|2]`: a line for each frame, its number and a 64-bit hash of its picture.
 //!
 //! The last argument is the number of frames in flight. All modes must print the same lines. The hash goes over the visible part of luma,

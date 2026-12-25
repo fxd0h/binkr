@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Reads the coefficients of one channel (§4) eight at a time.
 //!
 //! The position of every sign bit of a run is known before its magnitudes are read: the signs

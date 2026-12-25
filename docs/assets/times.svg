@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="t">Mean time of a frame, in ms</title>
   <desc id="d">Cpu 0.52, 0.52, 0.52 ms; Metal4 0.44, 0.55, 0.28 ms; Hybrid 0.71, 0.55, 0.36 ms: CPU time over all threads, time to the finished picture with one frame in flight, and time for each frame with two in flight.</desc>

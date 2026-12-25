@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! The Rust API on made-up files, pictures and sound in ordinary memory.
 mod common;
 use binkr::{BinkrError, Decoder, OpenConfig};

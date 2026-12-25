@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
 //! Slopes of flat blocks, edge filters, residual filter (06).
 //!
 //! A block of the picture is known by one word: 0 for a block that is not intra or not there; else bit 15, the class in bits 13 and 14
