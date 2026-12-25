@@ -1,5 +1,12 @@
 # binkr
 
+[![check](https://github.com/fxd0h/binkr/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/fxd0h/binkr/actions/workflows/check.yml)
+[![version](https://img.shields.io/github/v/tag/fxd0h/binkr?label=version)](https://github.com/fxd0h/binkr/tags)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
+[![rust](https://img.shields.io/badge/rust-%E2%89%A5%201.88-orange)](Cargo.toml)
+![platform](https://img.shields.io/badge/macOS-Apple%20Silicon-black?logo=apple)
+![API](https://img.shields.io/badge/API-Rust%20%7C%20C-informational)
+
 Decoder for Bink 2 video and Bink Audio on Apple Silicon Macs. It is a library in Rust with a Rust and a C API, uses NEON, has no
 dependencies outside this repository, and can put its pictures straight into Metal buffers that the GPU reads without a copy.
 
@@ -10,6 +17,7 @@ This project is not affiliated with Epic Games or RAD.
 - Video: planes of 8 bits (luma, two chroma planes of half size, optional alpha and HDR planes), without a copy.
 - Sound: interleaved 16-bit samples, any number of tracks.
 - Two frames in flight, seeking, looping, files from disk or from memory.
+- Pictures into planes of your own, files through your own read functions, and the sound apart from the picture.
 - Subtitles from an SRT file: the text for a time, and the time of the next change.
 - A Metal 4 shader that turns the planes into RGB, for your own render or compute pass.
 

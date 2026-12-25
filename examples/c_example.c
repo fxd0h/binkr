@@ -13,8 +13,8 @@ int main(int argc, char** argv) {
         .backend = BINKR_BACKEND_CPU,
         .preload_all = 0,
         .looping = 0,
-        .pad0 = 0,
-        .pad1 = 0,
+        .separate_sound = 0,
+        .leave_out_alpha = 0,
     };
 
     BinkrDecoder* dec = NULL;

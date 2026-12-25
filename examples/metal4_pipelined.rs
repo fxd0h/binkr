@@ -11,7 +11,7 @@ fn main() {
         }
     };
 
-    let config = OpenConfig { backend: BackendMode::Hybrid, preload_all: false, looping: false };
+    let config = OpenConfig { backend: BackendMode::Hybrid, ..Default::default() };
     let mut decoder = Decoder::open(&path, config).expect("failed to open .bk2 file");
     let frame_count = decoder.info().frame_count;
 

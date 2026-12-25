@@ -14,6 +14,8 @@ pub const IDX_HDR: usize = 4;
 
 // Flags of the file header. The slice bits, the alpha bit and the second coding of the sound are in the format
 // description; the two marked "unseen" were never met in a file.
+/// Samples use the full range from 0 to 255, not 16 to 235.
+pub(crate) const HDR_FLAG_FULL_RANGE: u32 = 0x0000_0010;
 /// Unseen.
 pub(crate) const HDR_FLAG_HDR: u32 = 0x0000_0004;
 /// Unseen.
@@ -83,11 +85,16 @@ pub struct OpenConfig {
     pub backend: BackendMode,
     pub preload_all: bool,
     pub looping: bool,
+    /// The sound is asked for with [`crate::Decoder::decode_sound`], at its own position. Submitting, seeking and looping the picture
+    /// then leave the sound as it is.
+    pub separate_sound: bool,
+    /// The file is treated as if it had no alpha plane.
+    pub leave_out_alpha: bool,
 }
 
 impl Default for OpenConfig {
     fn default() -> Self {
-        Self { backend: BackendMode::Cpu, preload_all: false, looping: false }
+        Self { backend: BackendMode::Cpu, preload_all: false, looping: false, separate_sound: false, leave_out_alpha: false }
     }
 }
 
@@ -131,6 +138,43 @@ pub struct PlaneView<'a> {
     pub mtl_buffer: *mut c_void,
     /// Metal GPU virtual address (`MTLGPUAddress`), or `0` when the picture is in ordinary memory.
     pub gpu_address: u64,
+}
+
+/// Memory of the caller for one plane.
+pub struct PlaneMut<'a> {
+    pub data: &'a mut [u8],
+    /// Bytes from row to row.
+    pub pitch: usize,
+}
+
+/// Memory of the caller for a picture, in the order luma, Cr, Cb, alpha, HDR. Planes that are `None` are left out.
+#[derive(Default)]
+pub struct PlanesMut<'a> {
+    pub planes: [Option<PlaneMut<'a>>; MAX_PLANES],
+}
+
+/// How the samples, taken as 0 to 1, become red, green and blue (the first three numbers of each group):
+/// `luma * Y + cr * Cr + cb * Cb + add`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColourFactors {
+    pub cr: [f32; 4],
+    pub cb: [f32; 4],
+    pub add: [f32; 4],
+    pub luma: [f32; 4],
+}
+
+impl ColourFactors {
+    /// BT.601 with luma from 16 to 235.
+    pub const LIMITED: Self = Self {
+        cr: [1.59579, -0.81348, 0.0, 0.0],
+        cb: [0.0, -0.39145, 2.01782, 0.0],
+        add: [-0.87407, 0.53178, -1.08591, 1.0],
+        luma: [1.16412, 1.16412, 1.16412, 0.0],
+    };
+    /// BT.601 with luma from 0 to 255.
+    pub const FULL: Self =
+        Self { cr: [1.402, -0.71414, 0.0, 0.0], cb: [0.0, -0.34414, 1.772, 0.0], add: [-0.70375, 0.53122, -0.88947, 1.0], luma: [1.0, 1.0, 1.0, 0.0] };
 }
 
 /// Synchronization primitive exported for zero-wait GPU→GPU handoff.
@@ -180,6 +224,8 @@ pub enum BinkrError {
     InvalidTrack,
     EndOfStream,
     MetalUnavailable,
+    /// A plane of the caller is smaller than the picture.
+    BadPlane,
 }
 
 impl fmt::Display for BinkrError {
@@ -192,6 +238,7 @@ impl fmt::Display for BinkrError {
             Self::InvalidTrack => write!(f, "invalid audio track index"),
             Self::EndOfStream => write!(f, "end of stream"),
             Self::MetalUnavailable => write!(f, "Metal 4 backend unavailable"),
+            Self::BadPlane => write!(f, "plane too small"),
         }
     }
 }

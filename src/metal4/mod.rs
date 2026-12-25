@@ -143,6 +143,54 @@ impl Metal4Context {
 /// The planes of one picture, for [`Place::Old`] and [`Place::New`].
 pub type Planes<'a> = [Option<&'a SharedBuffer>; MAX_PLANES];
 
+/// Adds up how long the GPU worked, if somebody wants to know.
+pub(crate) mod gpu_time {
+    use super::*;
+    use core::ffi::c_void;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub static TOTAL: AtomicU64 = AtomicU64::new(0);
+
+    #[repr(C)]
+    struct Descriptor {
+        reserved: usize,
+        size: usize,
+    }
+    /// An Objective-C block without captured variables.
+    #[repr(C)]
+    struct Block {
+        isa: *const c_void,
+        flags: i32,
+        reserved: i32,
+        invoke: unsafe extern "C" fn(*const Block, Id),
+        descriptor: &'static Descriptor,
+    }
+    // SAFETY: it never changes.
+    unsafe impl Sync for Block {}
+    extern "C" {
+        static _NSConcreteGlobalBlock: [*const c_void; 32];
+    }
+    const BLOCK_IS_GLOBAL: i32 = 1 << 28;
+    static DESCRIPTOR: Descriptor = Descriptor { reserved: 0, size: size_of::<Block>() };
+    static HANDLER: Block =
+        Block { isa: &raw const _NSConcreteGlobalBlock as *const c_void, flags: BLOCK_IS_GLOBAL, reserved: 0, invoke: finished, descriptor: &DESCRIPTOR };
+
+    unsafe extern "C" fn finished(_: *const Block, feedback: Id) {
+        let time = msg0_f64(feedback, sel(b"GPUEndTime\0")) - msg0_f64(feedback, sel(b"GPUStartTime\0"));
+        TOTAL.fetch_add((time.max(0.0) * 1e9) as u64, Ordering::Relaxed);
+    }
+
+    /// For a commit that is to be timed; `None` while nobody counts.
+    pub unsafe fn options() -> Option<ObjPtr> {
+        if !bink_core::pool::COUNT_TIME.load(Ordering::Relaxed) {
+            return None;
+        }
+        let options = alloc_init(b"MTL4CommitOptions\0")?;
+        msg1_void_id(options.as_ptr(), sel(b"addFeedbackHandler:\0"), &raw const HANDLER as Id);
+        Some(options)
+    }
+}
+
 struct RingSlot {
     allocator: ObjPtr,
     cmd_buf: ObjPtr,
@@ -323,7 +371,10 @@ impl Metal4VideoState {
         msg0_void(enc, sel(b"endEncoding\0"));
         msg0_void(cb, sel(b"endCommandBuffer\0"));
         let queue = self.ctx.queue.as_ptr();
-        msg2_void_ptr_usize(queue, sel(b"commit:count:\0"), [cb].as_ptr(), 1);
+        match gpu_time::options() {
+            Some(options) => msg3_void_ptr_usize_id(queue, sel(b"commit:count:options:\0"), [cb].as_ptr(), 1, options.as_ptr()),
+            None => msg2_void_ptr_usize(queue, sel(b"commit:count:\0"), [cb].as_ptr(), 1),
+        }
         self.fence_value += 1;
         msg2_void_id_u64(queue, sel(b"signalEvent:value:\0"), self.shared_event.as_ptr(), self.fence_value);
         slot.fence = self.fence_value;

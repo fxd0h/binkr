@@ -36,9 +36,32 @@ typedef struct BinkrOpenConfig {
     uint32_t backend;
     uint8_t  preload_all;
     uint8_t  looping;
-    uint8_t  pad0;
-    uint8_t  pad1;
+    uint8_t  separate_sound;  /* 1 = the sound comes from binkr_decode_sound(); picture seeks and loops leave it alone */
+    uint8_t  leave_out_alpha; /* 1 = as if the file had no alpha plane */
 } BinkrOpenConfig;
+
+/* Reads the bytes of a file that lies somewhere else. They are called by the thread that uses the decoder. */
+typedef struct BinkrReader {
+    void*  user;
+    size_t (*read)(void* user, uint8_t* to, size_t bytes); /* from the position on; gives the number read, 0 = end */
+    void   (*seek)(void* user, uint64_t position);
+    void   (*close)(void* user);                           /* once, also when the opening fails; can be NULL */
+} BinkrReader;
+
+/* Memory of the caller for one plane. data = NULL: this plane is not wanted. */
+typedef struct BinkrOutPlane {
+    uint8_t* data;
+    size_t   size;  /* bytes that can be written */
+    size_t   pitch; /* bytes from row to row */
+} BinkrOutPlane;
+
+/* With samples as 0 to 1: rgb = luma * Y + cr * Cr + cb * Cb + add; the first three numbers of each are for red, green, blue. */
+typedef struct BinkrColourFactors {
+    float cr[4];
+    float cb[4];
+    float add[4];
+    float luma[4];
+} BinkrColourFactors;
 
 typedef struct BinkrVideoInfo {
     uint32_t width;
@@ -99,6 +122,12 @@ typedef struct BinkrTicket {
 
 int32_t binkr_open_file(const char* path, const BinkrOpenConfig* cfg, BinkrDecoder** out_handle);
 int32_t binkr_open_memory(const uint8_t* data, size_t len, const BinkrOpenConfig* cfg, BinkrDecoder** out_handle);
+/* Uses the bytes in place; they must stay as they are until binkr_close(). len = 0: the length is taken from the header. */
+int32_t binkr_open_memory_in_place(const uint8_t* data, size_t len, const BinkrOpenConfig* cfg, BinkrDecoder** out_handle);
+/* On BINKR_ERR_INVALID_ARG the reader was not taken and is not closed. */
+int32_t binkr_open_reader(const BinkrReader* reader, const BinkrOpenConfig* cfg, BinkrDecoder** out_handle);
+/* The length of the file by its first 8 bytes, or 0. */
+uint64_t binkr_file_length(const uint8_t* first, size_t len);
 void    binkr_close(BinkrDecoder* handle);
 
 int32_t  binkr_get_info(BinkrDecoder* handle, BinkrVideoInfo* out_info);
@@ -111,6 +140,16 @@ uint32_t binkr_get_backend_in_use(BinkrDecoder* handle); /* what decoded the fra
 int32_t binkr_submit_next_frame(BinkrDecoder* handle, BinkrTicket* out_ticket);
 int32_t binkr_acquire_frame(BinkrDecoder* handle, const BinkrTicket* ticket, uint8_t wait_cpu, BinkrFrame* out_frame);
 
+/* Copies a picture into five planes of the caller (luma, Cr, Cb, alpha, HDR), buf_width x buf_height, chroma half of both.
+   Waits for the GPU. Nothing keeps the addresses afterwards. */
+int32_t binkr_copy_frame(BinkrDecoder* handle, const BinkrTicket* ticket, const BinkrOutPlane* planes);
+
+/* Key frames, without decoding. UINT32_MAX = none. Of two at the same distance the earlier one is the nearest. */
+uint8_t  binkr_is_key_frame(BinkrDecoder* handle, uint32_t frame_index);
+uint32_t binkr_key_frame_before(BinkrDecoder* handle, uint32_t frame_index);
+uint32_t binkr_nearest_key_frame(BinkrDecoder* handle, uint32_t frame_index);
+int32_t  binkr_get_colour_factors(BinkrDecoder* handle, BinkrColourFactors* out);
+
 /* Synchronous convenience wrapper */
 int32_t binkr_decode_next_frame(BinkrDecoder* handle, BinkrFrame* out_frame);
 int32_t binkr_seek_frame(BinkrDecoder* handle, uint32_t frame_index);
@@ -120,6 +159,21 @@ int32_t binkr_seek_frame(BinkrDecoder* handle, uint32_t frame_index);
 uint32_t binkr_audio_track_count(BinkrDecoder* handle);
 int32_t  binkr_audio_track_info(BinkrDecoder* handle, uint32_t track_index, BinkrAudioTrackInfo* out_info);
 ptrdiff_t binkr_decode_audio(BinkrDecoder* handle, uint32_t track_index, int16_t* out_pcm, size_t max_samples);
+
+/* The sound of any frame without its picture; meant for separate_sound. Ask for the frames in order, each once, and call
+   binkr_restart_sound() before going to another place. binkr_sound_samples() says how much room is needed (all channels). */
+ptrdiff_t binkr_sound_samples(BinkrDecoder* handle, uint32_t frame_index, uint32_t track_index);
+ptrdiff_t binkr_decode_sound(BinkrDecoder* handle, uint32_t frame_index, uint32_t track_index, int16_t* out_pcm, size_t max_samples);
+void      binkr_restart_sound(BinkrDecoder* handle);
+
+/* Nanoseconds of all decoders since the start of the program, counted only while binkr_count_times(1) is on:
+   CPU time of the library's own threads (not of the calling one), and time the GPU worked. */
+typedef struct BinkrTimes {
+    uint64_t helpers;
+    uint64_t gpu;
+} BinkrTimes;
+void binkr_count_times(uint8_t on);
+void binkr_get_times(BinkrTimes* out);
 
 /* Returns embedded Metal 4 YCbCr sampling shader (MSL source, not null-terminated; length written to *out_len). */
 const char* binkr_ycbcr_metal4_shader(size_t* out_len);
