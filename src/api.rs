@@ -162,7 +162,8 @@ fn video_bytes<'a>(source: &'a DataSource, frame: &Range<u64>, buf: &'a [u8], vi
     &source.bytes(frame, buf)[(video.start - frame.start) as usize..]
 }
 
-/// `Adaptive`: from this many bytes on, the GPU finishes a frame sooner than the CPU does (measured on an M5 Pro).
+/// `Adaptive`: above this many bytes the GPU takes the frame. Measured on an M5 Pro: around here one frame alone is finished about as soon
+/// either way, the GPU way costs less CPU time, and with two frames in flight it is clearly faster. Below, the CPU alone is better.
 const HEAVY_PACKET: u64 = 17_000;
 
 impl Decoder {
