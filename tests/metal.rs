@@ -270,3 +270,21 @@ fn the_bridge_carries_out_a_plan() {
         assert!(unsafe { metal.run(&steps, &old, &planes(1)) }.is_none());
     }
 }
+
+/// The only test here that counts, but others decode at the same time: more may be added, never less.
+#[test]
+fn times_of_the_gpu() {
+    if no_metal() {
+        return;
+    }
+    let c = clip(Wish { width: 640, height: 480, ..PLAIN });
+    binkr::count_times(true);
+    c.check_all(&mut open(&c, BackendMode::Metal4));
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while binkr::times().gpu == 0 && std::time::Instant::now() < limit {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let gpu = binkr::times().gpu;
+    assert!(gpu > 10_000 && gpu < 60_000_000_000, "{gpu} ns");
+    binkr::count_times(false);
+}

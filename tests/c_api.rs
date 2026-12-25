@@ -68,7 +68,16 @@ fn a_c_program_sees_the_same() {
         offset_of!(BinkrFrame, fence_value),
         offset_of!(BinkrTicket, fence_value),
     ];
-    let want = format!("{}x{} {} 2 30/1 {h:x} {sound}\n{}\n", c.wish.width, c.wish.height, c.wish.frames, sizes.map(|s| s.to_string()).join(" "));
+    let want = format!(
+        "{}x{} {} 2 30/1 {h:x} {sound}\n{}\n{} {} {}\n",
+        c.wish.width,
+        c.wish.height,
+        c.wish.frames,
+        sizes.map(|s| s.to_string()).join(" "),
+        size_of::<BinkrReader>(),
+        size_of::<BinkrOutPlane>(),
+        size_of::<ColourFactors>()
+    );
     let program = compile("tests/c/check.c", "check");
     let backends = if no_metal() { &["0"][..] } else { &["0", "1", "2", "3"] };
     for &backend in backends {

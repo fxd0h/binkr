@@ -6,7 +6,9 @@
 use core::ffi::{c_char, c_void, CStr};
 
 use crate::api::Decoder;
+use crate::io::{file_length, Reader};
 use crate::metal4::ycbcr_metal4_shader;
+use crate::times::{count_times, times, Times};
 use crate::types::*;
 
 pub type BinkrHandle = *mut Decoder;
@@ -30,6 +32,7 @@ fn err_code(e: BinkrError) -> i32 {
         BinkrError::InvalidTrack => BINKR_ERR_INVALID_TRACK,
         BinkrError::EndOfStream => BINKR_ERR_EOF,
         BinkrError::MetalUnavailable => BINKR_ERR_METAL_UNAVAILABLE,
+        BinkrError::BadPlane => BINKR_ERR_INVALID_ARG,
     }
 }
 
@@ -39,8 +42,8 @@ pub struct BinkrOpenConfig {
     pub backend: u32,
     pub preload_all: u8,
     pub looping: u8,
-    pub pad0: u8,
-    pub pad1: u8,
+    pub separate_sound: u8,
+    pub leave_out_alpha: u8,
 }
 
 #[repr(C)]
@@ -126,7 +129,13 @@ fn parse_config(cfg: *const BinkrOpenConfig) -> OpenConfig {
         return OpenConfig::default();
     }
     let c = unsafe { *cfg };
-    OpenConfig { backend: BackendMode::from_u32(c.backend).unwrap_or(BackendMode::Cpu), preload_all: c.preload_all != 0, looping: c.looping != 0 }
+    OpenConfig {
+        backend: BackendMode::from_u32(c.backend).unwrap_or(BackendMode::Cpu),
+        preload_all: c.preload_all != 0,
+        looping: c.looping != 0,
+        separate_sound: c.separate_sound != 0,
+        leave_out_alpha: c.leave_out_alpha != 0,
+    }
 }
 
 #[no_mangle]
@@ -159,6 +168,78 @@ pub unsafe extern "C" fn binkr_open_memory(data: *const u8, len: usize, cfg: *co
         }
         Err(e) => err_code(e),
     }
+}
+
+fn give(opened: Result<Decoder, BinkrError>, out_handle: *mut BinkrHandle) -> i32 {
+    match opened {
+        Ok(dec) => {
+            unsafe { *out_handle = Box::into_raw(Box::new(dec)) };
+            BINKR_OK
+        }
+        Err(e) => err_code(e),
+    }
+}
+
+/// 0 if the bytes are not the start of a Bink 2 file.
+#[no_mangle]
+pub unsafe extern "C" fn binkr_file_length(first: *const u8, len: usize) -> u64 {
+    if first.is_null() {
+        return 0;
+    }
+    file_length(core::slice::from_raw_parts(first, len)).unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_open_memory_in_place(data: *const u8, len: usize, cfg: *const BinkrOpenConfig, out_handle: *mut BinkrHandle) -> i32 {
+    if data.is_null() || out_handle.is_null() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    give(Decoder::from_memory(data, (len != 0).then_some(len), parse_config(cfg)), out_handle)
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BinkrReader {
+    pub user: *mut c_void,
+    pub read: Option<unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> usize>,
+    pub seek: Option<unsafe extern "C" fn(*mut c_void, u64)>,
+    pub close: Option<unsafe extern "C" fn(*mut c_void)>,
+}
+
+/// The three functions of a C program as a [`Reader`].
+struct Called {
+    c: BinkrReader,
+    at: Option<u64>,
+}
+// SAFETY: the header says that the functions are called by the thread that uses the decoder.
+unsafe impl Send for Called {}
+
+impl Reader for Called {
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> std::io::Result<usize> {
+        let (Some(read), Some(seek)) = (self.c.read, self.c.seek) else { return Ok(0) };
+        if self.at != Some(at) {
+            unsafe { seek(self.c.user, at) };
+        }
+        let n = unsafe { read(self.c.user, into.as_mut_ptr(), into.len()) }.min(into.len());
+        self.at = Some(at + n as u64);
+        Ok(n)
+    }
+}
+
+impl Drop for Called {
+    fn drop(&mut self) {
+        if let Some(close) = self.c.close {
+            unsafe { close(self.c.user) };
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_open_reader(reader: *const BinkrReader, cfg: *const BinkrOpenConfig, out_handle: *mut BinkrHandle) -> i32 {
+    if reader.is_null() || out_handle.is_null() || (*reader).read.is_none() || (*reader).seek.is_none() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    give(Decoder::from_reader(Box::new(Called { c: *reader, at: None }), parse_config(cfg)), out_handle)
 }
 
 #[no_mangle]
@@ -229,20 +310,109 @@ pub unsafe extern "C" fn binkr_submit_next_frame(handle: BinkrHandle, out_ticket
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn binkr_acquire_frame(handle: BinkrHandle, ticket: *const BinkrTicket, wait_cpu: u8, out_frame: *mut BinkrFrame) -> i32 {
-    if handle.is_null() || ticket.is_null() || out_frame.is_null() {
-        return BINKR_ERR_INVALID_ARG;
-    }
-    let tk = *ticket;
-    let rust_ticket = FrameTicket {
+fn rust_ticket(tk: &BinkrTicket) -> FrameTicket {
+    FrameTicket {
         fb_slot: tk.fb_slot,
         frame_index: tk.frame_index,
         is_keyframe: tk.is_keyframe != 0,
         fence_value: if tk.has_fence != 0 { Some(tk.fence_value) } else { None },
         used_gpu: tk.used_gpu != 0,
-    };
-    match (*handle).acquire_frame(rust_ticket, wait_cpu != 0) {
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BinkrOutPlane {
+    pub data: *mut u8,
+    pub size: usize,
+    pub pitch: usize,
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_copy_frame(handle: BinkrHandle, ticket: *const BinkrTicket, planes: *const BinkrOutPlane) -> i32 {
+    if handle.is_null() || ticket.is_null() || planes.is_null() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    let mut to = PlanesMut::default();
+    for (to, from) in to.planes.iter_mut().zip(core::slice::from_raw_parts(planes, MAX_PLANES)) {
+        if !from.data.is_null() {
+            *to = Some(PlaneMut { data: core::slice::from_raw_parts_mut(from.data, from.size), pitch: from.pitch });
+        }
+    }
+    match (*handle).copy_frame(rust_ticket(&*ticket), &mut to) {
+        Ok(()) => BINKR_OK,
+        Err(e) => err_code(e),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_is_key_frame(handle: BinkrHandle, frame_index: u32) -> u8 {
+    (!handle.is_null() && (*handle).is_key_frame(frame_index)) as u8
+}
+
+/// `UINT32_MAX` if there is none.
+#[no_mangle]
+pub unsafe extern "C" fn binkr_key_frame_before(handle: BinkrHandle, frame_index: u32) -> u32 {
+    if handle.is_null() {
+        return u32::MAX;
+    }
+    (*handle).key_frame_before(frame_index).unwrap_or(u32::MAX)
+}
+
+/// `UINT32_MAX` if there is none.
+#[no_mangle]
+pub unsafe extern "C" fn binkr_nearest_key_frame(handle: BinkrHandle, frame_index: u32) -> u32 {
+    if handle.is_null() {
+        return u32::MAX;
+    }
+    (*handle).nearest_key_frame(frame_index).unwrap_or(u32::MAX)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_get_colour_factors(handle: BinkrHandle, out: *mut ColourFactors) -> i32 {
+    if handle.is_null() || out.is_null() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    *out = (*handle).colour_factors();
+    BINKR_OK
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_sound_samples(handle: BinkrHandle, frame_index: u32, track_index: u32) -> isize {
+    if handle.is_null() {
+        return BINKR_ERR_INVALID_ARG as isize;
+    }
+    match (*handle).sound_samples(frame_index, track_index as usize) {
+        Ok(n) => n as isize,
+        Err(e) => err_code(e) as isize,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_decode_sound(handle: BinkrHandle, frame_index: u32, track_index: u32, out_pcm: *mut i16, max_samples: usize) -> isize {
+    if handle.is_null() || out_pcm.is_null() {
+        return BINKR_ERR_INVALID_ARG as isize;
+    }
+    let slice = core::slice::from_raw_parts_mut(out_pcm, max_samples);
+    match (*handle).decode_sound(frame_index, track_index as usize, slice) {
+        Ok(bytes) => bytes as isize,
+        Err(e) => err_code(e) as isize,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_restart_sound(handle: BinkrHandle) {
+    if !handle.is_null() {
+        (*handle).restart_sound();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_acquire_frame(handle: BinkrHandle, ticket: *const BinkrTicket, wait_cpu: u8, out_frame: *mut BinkrFrame) -> i32 {
+    if handle.is_null() || ticket.is_null() || out_frame.is_null() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    match (*handle).acquire_frame(rust_ticket(&*ticket), wait_cpu != 0) {
         Ok(f) => {
             fill_frame(&mut *out_frame, &f);
             BINKR_OK
@@ -305,6 +475,18 @@ pub unsafe extern "C" fn binkr_decode_audio(handle: BinkrHandle, track_index: u3
     match (*handle).decode_audio_track(track_index as usize, slice) {
         Ok(bytes) => bytes as isize,
         Err(e) => err_code(e) as isize,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn binkr_count_times(on: u8) {
+    count_times(on != 0);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_get_times(out: *mut Times) {
+    if !out.is_null() {
+        *out = times();
     }
 }
 

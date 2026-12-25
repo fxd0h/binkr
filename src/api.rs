@@ -4,7 +4,7 @@ use std::alloc::{alloc_zeroed, dealloc, Layout};
 use std::ops::Range;
 use std::path::Path;
 
-use crate::io::DataSource;
+use crate::io::{file_length, DataSource, Reader, LENGTH_HEAD};
 use crate::metal4::{Metal4VideoState, SharedBuffer};
 use crate::subtitles::SubtitleTrack;
 use crate::types::*;
@@ -104,6 +104,9 @@ pub struct Decoder {
     /// Where it stands; its sound can still be asked for.
     last_frame: Range<u64>,
     pcm: Vec<i16>,
+    /// The sound packet read last for `decode_sound`, whose it is, and where it stands.
+    sound: Vec<u8>,
+    sound_at: Option<(u32, usize, Range<u64>)>,
 
     slots: [Slot; 2],
     pitches: [usize; MAX_PLANES],
@@ -157,6 +160,20 @@ fn take_sound<'a>(rest: &mut &'a [u8]) -> Option<&'a [u8]> {
     Some(sound)
 }
 
+/// Decodes a packet into `out`, by way of `spare` if there is too little room. Gives the bytes written.
+fn decode_pcm(decoder: &mut packet_audio::Decoder, sound: &[u8], spare: &mut Vec<i16>, out: &mut [i16]) -> Result<usize, BinkrError> {
+    let failed = |_| BinkrError::DecodeFailed;
+    let samples = decoder.samples_in(sound).map_err(failed)?;
+    if out.len() >= samples {
+        decoder.decode(sound, out).map_err(failed)?;
+        return Ok(2 * samples);
+    }
+    spare.resize(spare.len().max(samples), 0);
+    decoder.decode(sound, spare).map_err(failed)?;
+    out.copy_from_slice(&spare[..out.len()]);
+    Ok(2 * out.len())
+}
+
 /// The part `video` of the frame that was loaded last.
 fn video_bytes<'a>(source: &'a DataSource, frame: &Range<u64>, buf: &'a [u8], video: &Range<u64>) -> &'a [u8] {
     &source.bytes(frame, buf)[(video.start - frame.start) as usize..]
@@ -176,6 +193,26 @@ impl Decoder {
     /// Opens a Bink 2 file that is already in memory.
     pub fn from_bytes(data: Vec<u8>, config: OpenConfig) -> Result<Self, BinkrError> {
         let (source, size) = DataSource::from_bytes(data);
+        Self::init(source, size, config)
+    }
+
+    /// Opens a Bink 2 file whose bytes come from `reader`. Its length is taken from the header.
+    pub fn from_reader(reader: Box<dyn Reader>, config: OpenConfig) -> Result<Self, BinkrError> {
+        let (source, size) = DataSource::reader(reader)?;
+        Self::init(source, size, config)
+    }
+
+    /// Opens a Bink 2 file that lies in memory and uses it in place, without a copy. Without `len` its length is taken from the header.
+    ///
+    /// # Safety
+    /// The bytes (at least eight without `len`, and as many as the header says) can be read, and nobody writes to them, until the
+    /// decoder is dropped.
+    pub unsafe fn from_memory(data: *const u8, len: Option<usize>, config: OpenConfig) -> Result<Self, BinkrError> {
+        let len = match len {
+            Some(len) => len,
+            None => file_length(std::slice::from_raw_parts(data, LENGTH_HEAD)).ok_or(BinkrError::UnsupportedFormat)? as usize,
+        };
+        let (source, size) = DataSource::lent(data, len);
         Self::init(source, size, config)
     }
 
@@ -231,7 +268,7 @@ impl Decoder {
             fps_num: head[7].max(1),
             fps_den: head[8].max(1),
             frame_count: frames,
-            has_alpha,
+            has_alpha: has_alpha && !config.leave_out_alpha,
             has_hdr,
             audio_track_count: tracks,
             max_hdr_nits,
@@ -250,6 +287,8 @@ impl Decoder {
             packet: Vec::new(),
             last_frame: 0..0,
             pcm: Vec::new(),
+            sound: Vec::new(),
+            sound_at: None,
             slots: Default::default(),
             pitches: std::array::from_fn(|p| layout.good_pitch(p)),
             metal4: None,
@@ -266,7 +305,7 @@ impl Decoder {
 
     /// Replaces the memory of both pictures and keeps what is in them.
     fn make_planes(&mut self, make: impl Fn(usize) -> Option<PlaneMemory>) -> Option<()> {
-        let exists = [true, true, true, self.info.has_alpha, self.info.has_hdr];
+        let exists = [true, true, true, self.setup.alpha, self.setup.hdr];
         let layout = self.core.layout();
         let mut fresh: [[Option<PlaneMemory>; MAX_PLANES]; 2] = Default::default();
         for (slot, fresh) in self.slots.iter().zip(&mut fresh) {
@@ -378,17 +417,21 @@ impl Decoder {
         self.subtitles.next_change(time_ms)
     }
 
-    /// The next frame to submit. The pictures are right from the first key frame on. The sound starts anew.
+    /// The next frame to submit. The pictures are right from the first key frame on. The sound starts anew, except with
+    /// `separate_sound`.
     pub fn seek_frame(&mut self, frame_index: u32) -> Result<(), BinkrError> {
         if frame_index >= self.info.frame_count {
             return Err(BinkrError::EndOfStream);
         }
         self.next_frame_idx = frame_index;
-        self.restart_sound();
+        if !self.config.separate_sound {
+            self.restart_sound();
+        }
         Ok(())
     }
 
-    fn restart_sound(&mut self) {
+    /// The next packet of sound is not faded into the one before it: for a new position of the sound.
+    pub fn restart_sound(&mut self) {
         self.audio_tracks.iter_mut().filter_map(|t| t.decoder.as_mut()).for_each(|d| d.reset());
     }
 
@@ -405,7 +448,7 @@ impl Decoder {
             self.next_frame_idx = 0;
         }
         let index = self.next_frame_idx;
-        if index == 0 {
+        if index == 0 && !self.config.separate_sound {
             self.restart_sound();
         }
         let (from, to) = (self.frame_table[index as usize], self.frame_table[index as usize + 1]);
@@ -508,7 +551,7 @@ impl Decoder {
             y: always(IDX_LUMA)?,
             cr: always(IDX_CHROMA_R)?,
             cb: always(IDX_CHROMA_B)?,
-            alpha: plane(IDX_ALPHA),
+            alpha: plane(IDX_ALPHA).filter(|_| self.info.has_alpha),
             hdr: plane(IDX_HDR),
             gpu_sync: sync.map(|(metal, fence_value)| FrameGpuSync { shared_event: metal.shared_event_ptr(), fence_value }),
         })
@@ -518,6 +561,135 @@ impl Decoder {
     pub fn decode_next_frame(&mut self) -> Result<FrameView<'_>, BinkrError> {
         let ticket = self.submit_next_frame()?;
         self.acquire_frame(ticket, true)
+    }
+
+    /// Copies the picture of a ticket into memory of the caller, the whole drawn size: `buf_width` x `buf_height` of [`VideoInfo`], half
+    /// of both for chroma. Waits until the picture is finished.
+    ///
+    /// The decoder predicts from its own pictures. It keeps no address of `to`, so each frame can go somewhere else, and
+    /// the memory is the caller's again when the call returns. Bytes between the end of a row and the next row are not touched.
+    /// Planes that the file does not have are left alone. A plane that is too small gives [`BinkrError::BadPlane`], and nothing is written.
+    pub fn copy_frame(&mut self, ticket: FrameTicket, to: &mut PlanesMut) -> Result<(), BinkrError> {
+        let slot = self.slots.get(ticket.fb_slot).filter(|s| s.frame == Some(ticket.frame_index)).ok_or(BinkrError::DecodeFailed)?;
+        let there = [true, true, true, self.info.has_alpha, self.info.has_hdr];
+        let size = |p: usize| (self.info.buf_width as usize >> bink_core::chroma(p), self.info.buf_height as usize >> bink_core::chroma(p));
+        for (p, plane) in to.planes.iter().enumerate().filter(|(p, _)| there[*p]) {
+            let (width, height) = size(p);
+            let fits = |t: &PlaneMut| t.pitch >= width && t.pitch.checked_mul(height - 1).and_then(|n| n.checked_add(width)).is_some_and(|n| n <= t.data.len());
+            if !plane.as_ref().is_none_or(fits) {
+                return Err(BinkrError::BadPlane);
+            }
+        }
+        if let Some((metal, value)) = self.metal4.as_ref().zip(ticket.fence_value) {
+            if !metal.wait_event(value) {
+                return Err(BinkrError::DecodeFailed);
+            }
+        }
+        for (p, plane) in to.planes.iter_mut().enumerate().filter(|(p, _)| there[*p]) {
+            let (Some(plane), Some(from)) = (plane, &slot.planes[p]) else { continue };
+            let (width, height) = size(p);
+            for (new, old) in plane.data.chunks_mut(plane.pitch).zip(from.bytes().chunks(self.pitches[p])).take(height) {
+                new[..width].copy_from_slice(&old[..width]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Decodes the next frame and puts its picture into memory of the caller, see [`Decoder::copy_frame`].
+    pub fn decode_next_frame_into(&mut self, to: &mut PlanesMut) -> Result<FrameTicket, BinkrError> {
+        let ticket = self.submit_next_frame()?;
+        self.copy_frame(ticket, to)?;
+        Ok(ticket)
+    }
+
+    /// If the frame can be decoded without the ones before it. False beyond the end.
+    pub fn is_key_frame(&self, frame: u32) -> bool {
+        frame < self.info.frame_count && self.frame_table[frame as usize] & 1 == 1
+    }
+
+    /// The last key frame that is not after `frame`: where decoding has to start for it.
+    pub fn key_frame_before(&self, frame: u32) -> Option<u32> {
+        (0..=frame.min(self.info.frame_count - 1)).rev().find(|&f| self.is_key_frame(f))
+    }
+
+    /// The key frame with the smallest distance from `frame`, before or after it; of two the earlier one.
+    pub fn nearest_key_frame(&self, frame: u32) -> Option<u32> {
+        let after = (frame..self.info.frame_count).find(|&f| self.is_key_frame(f));
+        match (self.key_frame_before(frame), after) {
+            (Some(b), Some(a)) => Some(if a - frame < frame - b { a } else { b }),
+            (b, a) => b.or(a),
+        }
+    }
+
+    /// How to turn the samples into RGB. See [`Decoder::custom_colour`] for files that bring their own numbers.
+    pub fn colour_factors(&self) -> ColourFactors {
+        if self.setup.flags & HDR_FLAG_FULL_RANGE != 0 {
+            ColourFactors::FULL
+        } else {
+            ColourFactors::LIMITED
+        }
+    }
+
+    /// The header says that the file brings its own colour numbers. No such file was seen and their meaning is not known, so
+    /// [`Decoder::colour_factors`] gives the usual ones.
+    pub fn custom_colour(&self) -> bool {
+        self.setup.flags & HDR_FLAG_CUSTOM_CS != 0
+    }
+
+    /// Finds the sound packet of a frame and makes it ready. Reads nothing of the picture, and nothing twice in a row.
+    fn load_sound(&mut self, frame: u32, track: usize) -> Result<(), BinkrError> {
+        if track >= self.audio_tracks.len() {
+            return Err(BinkrError::InvalidTrack);
+        }
+        if frame >= self.info.frame_count {
+            return Err(BinkrError::EndOfStream);
+        }
+        if self.sound_at.as_ref().is_some_and(|s| (s.0, s.1) == (frame, track)) {
+            return Ok(());
+        }
+        self.sound_at = None;
+        let mut at = u64::from(self.frame_table[frame as usize] & !1);
+        let end = u64::from(self.frame_table[frame as usize + 1] & !1);
+        for t in 0..=track {
+            let word = at..at + 4;
+            if word.end > end {
+                return Err(BinkrError::DecodeFailed);
+            }
+            self.source.load(&word, &mut self.sound)?;
+            let len = self.source.bytes(&word, &self.sound).first_chunk().map_or(0, |b| u32::from_le_bytes(*b));
+            let packet = word.end..word.end + u64::from(len);
+            if packet.end > end {
+                return Err(BinkrError::DecodeFailed);
+            }
+            if t == track {
+                self.source.load(&packet, &mut self.sound)?;
+                self.sound_at = Some((frame, track, packet));
+                break;
+            }
+            at = packet.end;
+        }
+        Ok(())
+    }
+
+    /// How many samples [`Decoder::decode_sound`] will give, those of all channels counted.
+    pub fn sound_samples(&mut self, frame: u32, track: usize) -> Result<usize, BinkrError> {
+        self.load_sound(frame, track)?;
+        let decoder = self.audio_tracks[track].decoder.as_ref().ok_or(BinkrError::UnsupportedFormat)?;
+        let Some((_, _, range)) = &self.sound_at else { return Err(BinkrError::DecodeFailed) };
+        decoder.samples_in(self.source.bytes(range, &self.sound)).map_err(|_| BinkrError::DecodeFailed)
+    }
+
+    /// Decodes the sound of any frame without its picture, and returns the number of **bytes** written.
+    ///
+    /// Meant for `separate_sound`: the sound can run ahead, and the picture can seek or loop meanwhile. Ask for the frames
+    /// in their order, each once. Before another position call [`Decoder::restart_sound`]. Samples without room are lost, so ask
+    /// [`Decoder::sound_samples`] first.
+    pub fn decode_sound(&mut self, frame: u32, track: usize, out_pcm: &mut [i16]) -> Result<usize, BinkrError> {
+        self.load_sound(frame, track)?;
+        let Some((_, _, range)) = &self.sound_at else { return Err(BinkrError::DecodeFailed) };
+        let sound = self.source.bytes(range, &self.sound);
+        let decoder = self.audio_tracks[track].decoder.as_mut().ok_or(BinkrError::UnsupportedFormat)?;
+        decode_pcm(decoder, sound, &mut self.pcm, out_pcm)
     }
 
     /// Decodes the sound that came with the frame submitted last, as interleaved 16-bit samples, and returns the number of
@@ -537,15 +709,6 @@ impl Decoder {
         for _ in 0..=track_index {
             sound = take_sound(&mut rest).ok_or(BinkrError::DecodeFailed)?;
         }
-        let failed = |_| BinkrError::DecodeFailed;
-        let samples = decoder.samples_in(sound).map_err(failed)?;
-        if out_pcm.len() >= samples {
-            decoder.decode(sound, out_pcm).map_err(failed)?;
-            return Ok(2 * samples);
-        }
-        self.pcm.resize(self.pcm.len().max(samples), 0);
-        decoder.decode(sound, &mut self.pcm).map_err(failed)?;
-        out_pcm.copy_from_slice(&self.pcm[..out_pcm.len()]);
-        Ok(2 * out_pcm.len())
+        decode_pcm(decoder, sound, &mut self.pcm, out_pcm)
     }
 }
