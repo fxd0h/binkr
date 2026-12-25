@@ -70,7 +70,7 @@ impl PlaneMemory {
     }
 }
 
-/// One of the two pictures.
+/// One of the pictures: two, or as many as the caller gave.
 #[derive(Default)]
 struct Slot {
     planes: [Option<PlaneMemory>; MAX_PLANES],
@@ -111,7 +111,7 @@ pub struct Decoder {
     sound: Vec<u8>,
     sound_at: Option<(u32, usize, Range<u64>)>,
 
-    slots: [Slot; 2],
+    slots: Vec<Slot>,
     pitches: [usize; MAX_PLANES],
     metal4: Option<Metal4VideoState>,
     /// The slot of the picture decoded last, from which the next one is predicted.
@@ -122,9 +122,9 @@ pub struct Decoder {
 }
 
 /// The picture before and the one to be made, of both only the planes in `which`: the GPU may be at work on the others.
-fn views<'a>(slots: &'a mut [Slot; 2], target: usize, pitch: [usize; MAX_PLANES], which: &[usize]) -> (bink_core::Views<'a>, bink_core::ViewsMut<'a>) {
-    let [a, b] = slots;
-    let (old, new) = if target == 1 { (a, b) } else { (b, a) };
+fn views<'a>(slots: &'a mut [Slot], [old, new]: [usize; 2], pitch: [usize; MAX_PLANES], which: &[usize]) -> (bink_core::Views<'a>, bink_core::ViewsMut<'a>) {
+    let [old, new] = slots.get_disjoint_mut([old, new]).expect("two pictures that exist");
+    let old = &*old;
     let (mut from, mut to): ([&[u8]; MAX_PLANES], [&mut [u8]; MAX_PLANES]) = Default::default();
     for (p, (old, new)) in old.planes.iter().zip(&mut new.planes).enumerate().filter(|(p, _)| which.contains(p)) {
         from[p] = old.as_ref().map_or(&[], PlaneMemory::bytes);
@@ -292,7 +292,7 @@ impl Decoder {
             pcm: Vec::new(),
             sound: Vec::new(),
             sound_at: None,
-            slots: Default::default(),
+            slots: vec![Slot::default(), Slot::default()],
             pitches: std::array::from_fn(|p| layout.good_pitch(p)),
             metal4: None,
             current_slot: 0,
@@ -332,11 +332,88 @@ impl Decoder {
         if !bink_gpu::program(&self.setup).is_ok_and(|program| metal.load(&program).is_ok()) {
             return false;
         }
+        // Pictures in buffers of the caller stay there.
+        if self.slots[0].planes[0].as_ref().is_some_and(|p| p.shared().is_some()) {
+            self.shared_planes().for_each(|b| metal.adopt(b));
+            self.metal4 = Some(metal);
+            return true;
+        }
         let done = self.make_planes(|len| Some(PlaneMemory::Shared(metal.buffer(len)?, len))).is_some();
         if done {
             self.metal4 = Some(metal);
         }
         done
+    }
+
+    fn shared_planes(&self) -> impl Iterator<Item = &SharedBuffer> {
+        self.slots.iter().flat_map(|s| s.planes.iter().flatten().filter_map(PlaneMemory::shared))
+    }
+
+    /// The bytes a row and the rows that a plane of a picture must have at least, see [`Decoder::set_pictures`]. More rows than are shown.
+    /// `None` for planes that are not decoded.
+    pub fn picture_layout(&self, plane: usize) -> Option<(usize, usize)> {
+        let exists = [true, true, true, self.setup.alpha, self.setup.hdr];
+        let layout = self.core.layout();
+        (*exists.get(plane)?).then(|| (layout.columns(plane), layout.rows(plane)))
+    }
+
+    /// Decodes from now on into Metal buffers of the caller, `id<MTLBuffer>` with shared storage: 2 to 8 pictures of five planes, in the
+    /// order luma, Cr, Cb, alpha, HDR. So a texture over such a buffer shows the picture without a copy, in every mode.
+    ///
+    /// Every plane that has a [`Decoder::picture_layout`] needs a buffer of its pitch times its rows. The pitch is a multiple of 64. The last
+    /// picture is copied into picture 0, so that decoding goes on; tickets from before are refused. After an error nothing has changed.
+    ///
+    /// Choose with [`Decoder::submit_next_frame_to`] which picture is written; without it they are used in turn.
+    ///
+    /// # Safety
+    /// The buffers are shared Metal buffers of the default device, each for one plane only. The decoder keeps them alive. Nobody else writes to them,
+    /// and nobody reads a picture while it is written.
+    pub unsafe fn set_pictures(&mut self, pictures: &[[*mut std::ffi::c_void; MAX_PLANES]], pitches: [usize; MAX_PLANES]) -> Result<(), BinkrError> {
+        if !(2..=8).contains(&pictures.len()) {
+            return Err(BinkrError::BadPlane);
+        }
+        let mut fresh = vec![];
+        for picture in pictures {
+            let mut slot = Slot::default();
+            for (p, &buffer) in picture.iter().enumerate() {
+                let Some((columns, rows)) = self.picture_layout(p) else { continue };
+                let len = pitches[p].checked_mul(rows).filter(|_| pitches[p] >= columns && pitches[p] % 64 == 0).ok_or(BinkrError::BadPlane)?;
+                let buffer = SharedBuffer::of_caller(buffer).filter(|b| b.len >= len).ok_or(BinkrError::BadPlane)?;
+                slot.planes[p] = Some(PlaneMemory::Shared(buffer, len));
+            }
+            fresh.push(slot);
+        }
+        self.wait_for_pictures()?;
+        let old = &self.slots[self.current_slot];
+        for p in 0..MAX_PLANES {
+            if let (Some((columns, _)), Some(from), Some(to)) = (self.picture_layout(p), &old.planes[p], &mut fresh[0].planes[p]) {
+                for (to, from) in to.bytes_mut().chunks_mut(pitches[p]).zip(from.bytes().chunks(self.pitches[p])) {
+                    to[..columns].copy_from_slice(&from[..columns]);
+                }
+            }
+        }
+        if let Some(metal) = &self.metal4 {
+            self.shared_planes().for_each(|b| metal.forget(b));
+        }
+        self.slots = fresh;
+        self.current_slot = 0;
+        self.pitches = pitches;
+        self.core.set_pitches(pitches);
+        if let Some(metal) = &self.metal4 {
+            self.shared_planes().for_each(|b| metal.adopt(b));
+        }
+        Ok(())
+    }
+
+    /// How many pictures there are.
+    pub fn picture_count(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// The picture of a ticket is finished; without waiting. False also for a picture that is no longer there.
+    pub fn is_finished(&self, ticket: &FrameTicket) -> bool {
+        let there = self.slots.get(ticket.fb_slot).is_some_and(|s| s.frame == Some(ticket.frame_index));
+        there && self.metal4.as_ref().zip(ticket.fence_value).is_none_or(|(metal, value)| metal.reached(value))
     }
 
     pub fn info(&self) -> &VideoInfo {
@@ -438,12 +515,22 @@ impl Decoder {
         self.audio_tracks.iter_mut().filter_map(|t| t.decoder.as_mut()).for_each(|d| d.reset());
     }
 
-    /// Decodes the next frame and returns a ticket for it. The two pictures are used in turn, so a frame can be
+    /// Decodes the next frame and returns a ticket for it. The pictures are used in turn, so a frame can be
     /// submitted while the one before it is still shown.
     ///
     /// If the frame cannot be read or decoded, the position stays where it is; [`Decoder::seek_frame`] skips the frame.
     /// The next frame is then predicted from the last good picture.
     pub fn submit_next_frame(&mut self) -> Result<FrameTicket, BinkrError> {
+        self.submit_next_frame_to((self.current_slot + 1) % self.slots.len())
+    }
+
+    /// The same into a picture of your choice, `FrameTicket::fb_slot` afterwards. The picture decoded last is refused ([`BinkrError::BadPlane`]): the new
+    /// one is predicted from it.
+    pub fn submit_next_frame_to(&mut self, picture: usize) -> Result<FrameTicket, BinkrError> {
+        let target = picture;
+        if target >= self.slots.len() || target == self.current_slot {
+            return Err(BinkrError::BadPlane);
+        }
         if self.next_frame_idx >= self.info.frame_count {
             if !self.config.looping {
                 return Err(BinkrError::EndOfStream);
@@ -470,7 +557,6 @@ impl Decoder {
         }
         let video = self.last_frame.end - video.len() as u64..self.last_frame.end;
 
-        let target = 1 - self.current_slot;
         // Forgotten first: after an error the picture is unfinished.
         self.slots[target].frame = None;
         let held = self.slots[target].held.take();
@@ -481,7 +567,7 @@ impl Decoder {
         if way == BackendMode::Cpu {
             self.wait_for_pictures()?;
             let packet = video_bytes(&self.source, &self.last_frame, &self.packet, &video);
-            let (old, new) = views(&mut self.slots, target, self.pitches, &[0, 1, 2, 3, 4]);
+            let (old, new) = views(&mut self.slots, [self.current_slot, target], self.pitches, &[0, 1, 2, 3, 4]);
             let serial = self.core.decode(packet, key, old, new, held).map_err(|_| BinkrError::DecodeFailed)?;
             let shared = self.config.backend != BackendMode::Cpu;
             let slot = &mut self.slots[target];
@@ -509,14 +595,14 @@ impl Decoder {
         // SAFETY: the kernels stay inside the planes and buffers of the program. Both pictures live as long as `metal`, which waits for
         // the GPU when it goes. Until the event has the value, the CPU touches only planes that the steps do not: `views`
         // below gives out the chroma planes alone, everything else waits first.
-        let value = unsafe { metal.run(&self.steps, &planes(1 - target), &planes(target)) }.ok_or(failed.clone())?;
+        let value = unsafe { metal.run(&self.steps, &planes(self.current_slot), &planes(target)) }.ok_or(failed.clone())?;
         self.slots[target].fence = Some(value);
         if chroma_on_cpu {
             // The frame before may have its chroma from the GPU, or read there what is overwritten now.
-            if self.in_use == BackendMode::Metal4 && !self.slots[1 - target].fence.is_none_or(|v| metal.wait_event(v)) {
+            if self.in_use == BackendMode::Metal4 && !self.slots[self.current_slot].fence.is_none_or(|v| metal.wait_event(v)) {
                 return Err(failed);
             }
-            let (old, new) = views(&mut self.slots, target, self.pitches, &[IDX_CHROMA_R, IDX_CHROMA_B]);
+            let (old, new) = views(&mut self.slots, [self.current_slot, target], self.pitches, &[IDX_CHROMA_R, IDX_CHROMA_B]);
             self.core.chroma(old, new, held).map_err(|_| failed)?;
         }
         self.slots[target].held = Some(serial);

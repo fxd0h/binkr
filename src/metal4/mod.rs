@@ -57,6 +57,21 @@ impl SharedBuffer {
         core::ptr::write_bytes(ptr, 0, len);
         Some(Self { obj, ptr, gpu_addr, len })
     }
+
+    /// A buffer that somebody else made; it is kept alive. `None` if the CPU cannot reach it.
+    ///
+    /// # Safety
+    /// `buffer` is null or an `id<MTLBuffer>`.
+    pub unsafe fn of_caller(buffer: *mut core::ffi::c_void) -> Option<Self> {
+        if buffer.is_null() {
+            return None;
+        }
+        let obj = ObjPtr::from_retained(msg0_id(buffer, sel(b"retain\0")))?;
+        let ptr = msg0_ptr(buffer, sel(b"contents\0"));
+        let gpu_addr = msg0_u64(buffer, sel(b"gpuAddress\0"));
+        let len = msg0_usize(buffer, sel(b"length\0"));
+        (!ptr.is_null()).then_some(Self { obj, ptr, gpu_addr, len })
+    }
 }
 
 /// Device, queue and compiler, made once for the whole program.
@@ -257,6 +272,30 @@ impl Metal4VideoState {
             msg0_void(self.residency_set.as_ptr(), sel(b"commit\0"));
             Some(buffer)
         }
+    }
+
+    /// Lets the GPU reach a buffer that was made elsewhere.
+    pub fn adopt(&self, buffer: &SharedBuffer) {
+        // SAFETY: the set takes any allocation of its device.
+        unsafe {
+            msg1_void_id(self.residency_set.as_ptr(), sel(b"addAllocation:\0"), buffer.obj.as_ptr());
+            msg0_void(self.residency_set.as_ptr(), sel(b"commit\0"));
+        }
+    }
+
+    /// The opposite. The GPU must be done with it.
+    pub fn forget(&self, buffer: &SharedBuffer) {
+        // SAFETY: as above.
+        unsafe {
+            msg1_void_id(self.residency_set.as_ptr(), sel(b"removeAllocation:\0"), buffer.obj.as_ptr());
+            msg0_void(self.residency_set.as_ptr(), sel(b"commit\0"));
+        }
+    }
+
+    /// The event has this value.
+    pub fn reached(&self, value: u64) -> bool {
+        // SAFETY: `signaledValue` is a 64-bit property.
+        unsafe { msg0_u64(self.shared_event.as_ptr(), sel(b"signaledValue\0")) >= value }
     }
 
     /// The `id<MTLSharedEvent>`.

@@ -21,6 +21,7 @@ This project is not affiliated with Epic Games or RAD.
 - Video: planes of 8 bits (luma, two chroma planes of half size, optional alpha and HDR planes), without a copy.
 - Sound: interleaved 16-bit samples, any number of tracks.
 - Two frames in flight, seeking, looping, files from disk or from memory.
+- Decoding straight into Metal buffers of your own, so that your textures show the pictures without a copy.
 - Pictures into planes of your own, files through your own read functions, and the sound apart from the picture.
 - Subtitles from an SRT file: the text for a time, and the time of the next change.
 - A Metal 4 shader that turns the planes into RGB, for your own render or compute pass.

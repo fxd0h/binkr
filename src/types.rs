@@ -205,7 +205,8 @@ pub struct FrameView<'a> {
     pub gpu_sync: Option<FrameGpuSync>,
 }
 
-/// Ticket returned by `Decoder::submit_next_frame`. It is good until two more frames were submitted.
+/// Ticket returned by `Decoder::submit_next_frame`. It is good until its picture is used again: with two pictures, until two more
+/// frames were submitted.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct FrameTicket {

@@ -217,6 +217,8 @@ pub struct Decoder {
     unknown: u32,
     ahead: u32,
     parts: Vec<Part>,
+    /// Bytes from row to row of the pictures that the GPU draws.
+    pitches: [usize; 5],
 }
 
 impl Decoder {
@@ -236,6 +238,7 @@ impl Decoder {
             unknown: 0,
             ahead: 0,
             parts: parts::parts(&layout, exists),
+            pitches: std::array::from_fn(|p| layout.good_pitch(p)),
             setup,
             layout,
             core,
@@ -243,6 +246,10 @@ impl Decoder {
     }
     pub fn layout(&self) -> &Layout {
         &self.layout
+    }
+    /// The rows of the pictures lie so far apart, in the old and in the new one. `Layout::good_pitch` at the start.
+    pub fn set_pitches(&mut self, pitches: [usize; 5]) {
+        self.pitches = pitches;
     }
     fn next_serial(&mut self) -> u32 {
         if self.serial == u32::MAX {
@@ -396,8 +403,8 @@ impl Decoder {
                 drawn: (l.drawn_height >> (3 + chroma(p))) as u32,
                 mb_cols: l.mb_cols as u32,
                 mbs: mbs as u32,
-                pitch: l.good_pitch(p) as u32,
-                old_pitch: l.good_pitch(p) as u32,
+                pitch: self.pitches[p] as u32,
+                old_pitch: self.pitches[p] as u32,
                 levels: used as u32,
                 limit: i32::from(flags.slope_limit()),
                 flags: u32::from(flags.vertical_edges()) | u32::from(flags.horizontal_edges()) << 1 | u32::from(flags.signed_limits()) << 2,
