@@ -126,20 +126,41 @@ type Row = [Lanes; 2];
 unsafe fn between_bytes([a, b, c, d, e, f]: [uint8x16_t; 6]) -> Row {
     unsafe {
         let (near, far) = (vhaddq_u8(c, d), vhaddq_u8(a, f));
-        let part = |centre: uint16x8_t, next: uint16x8_t, halves: uint16x8_t| {
-            let signed = |v| Lanes(vreinterpretq_s16_u16(v));
-            signed(halves) + signed(centre) * 9 - signed(next) * 2
-        };
-        [
-            part(vaddl_u8(vget_low_u8(c), vget_low_u8(d)), vaddl_u8(vget_low_u8(b), vget_low_u8(e)), vaddl_u8(vget_low_u8(near), vget_low_u8(far))),
-            part(vaddl_high_u8(c, d), vaddl_high_u8(b, e), vaddl_high_u8(near, far)),
-        ]
+        let (nine, two) = (hidden::<9>(), hidden::<2>());
+        // Sums in 16 bits, five long instructions a half.
+        let mut left = vaddl_u8(vget_low_u8(near), vget_low_u8(far));
+        let mut right = vaddl_high_u8(near, far);
+        for v in [c, d] {
+            left = vmlal_u8(left, vget_low_u8(v), vget_low_u8(nine));
+            right = vmlal_high_u8(right, v, nine);
+        }
+        for v in [b, e] {
+            left = vmlsl_u8(left, vget_low_u8(v), vget_low_u8(two));
+            right = vmlsl_high_u8(right, v, two);
+        }
+        [Lanes(vreinterpretq_s16_u16(left)), Lanes(vreinterpretq_s16_u16(right))]
+    }
+}
+/// The same number in all bytes, in a way that the compiler cannot see: it would take the products with small numbers apart into more
+/// instructions than there are.
+#[inline(always)]
+fn hidden<const N: u8>() -> uint8x16_t {
+    // SAFETY: loads a constant into a register.
+    unsafe {
+        let v: uint8x16_t;
+        std::arch::asm!("movi {v:v}.16b, #{n}", v = lateout(vreg) v, n = const N, options(pure, nomem, nostack, preserves_flags));
+        v
     }
 }
 /// The same from results of the first direction, which need 16 bits.
 #[inline(always)]
 fn between_rows([a, b, c, d, e, f]: [Row; 6]) -> Row {
-    let part = |i: usize| ((c[i] + d[i]) * 19).shr::<1>() + (a[i] + f[i]).shr::<1>() - (b[i] + e[i]) * 2;
+    // SAFETY: NEON is always there. A byte of 2 and a byte of 0 are a 2 in 16 bits.
+    let two = unsafe { vreinterpretq_s16_u16(vshrq_n_u16::<8>(vreinterpretq_u16_u8(hidden::<2>()))) };
+    let part = |i: usize| {
+        let sum = ((c[i] + d[i]) * 19).shr::<1>() + (a[i] + f[i]).shr::<1>();
+        Lanes(unsafe { vmlsq_s16(sum.0, (b[i] + e[i]).0, two) })
+    };
     [part(0), part(1)]
 }
 /// The last step: 8 is added, 4 bits go, the rest is limited to a byte.
