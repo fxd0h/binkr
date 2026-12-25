@@ -194,6 +194,10 @@ The GPU part was written by Claude on top of the new video core.
 
 Claude also joined the parts and wrote the subtitle search, the container checks, the tests and this text.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report a file that crashes binkr [privately](SECURITY.md).
+
 ## Licence
 
 GNU General Public License, version 3 only (`GPL-3.0-only`), for all parts. See [LICENSE](LICENSE).

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
+name: Something is missing
+description: A function or a kind of file that your program needs
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What does your program need to do?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do today without it?

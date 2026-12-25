@@ -57,7 +57,7 @@ PATTERNS = {
 MOST_WORDS = 4
 OWNER = "fxd0h <weimaraner@gmail.com>"
 HEAD = ("SPDX-License-Identifier: GPL-3.0-only", "Copyright (C) 2026 " + OWNER)
-NO_HEAD = ("LICENSE", "Cargo.lock")
+NO_HEAD = ("LICENSE", "Cargo.lock", "CODE_OF_CONDUCT.md", ".github/PULL_REQUEST_TEMPLATE.md")
 PICTURE = re.compile(r"docs/assets/[\w-]+\.(?:png|jpg|webp)")
 
 
