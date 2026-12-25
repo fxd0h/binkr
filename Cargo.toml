@@ -33,3 +33,7 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"
+targets = []

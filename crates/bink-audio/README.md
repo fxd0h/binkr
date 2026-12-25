@@ -1,4 +1,6 @@
-# bink-audio (library name `packet_audio`)
+# binkr-audio (library name `packet_audio`)
+
+A part of [binkr](https://crates.io/crates/binkr); programs should use that crate.
 
 Decoder for Bink Audio packets (cosine transform, second coefficient revision) for Apple Silicon.
 Rust and NEON, no dependencies. One packet in, interleaved 16-bit samples out.

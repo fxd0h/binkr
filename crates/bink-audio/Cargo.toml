@@ -6,6 +6,7 @@ name = "binkr-audio"
 version = "0.3.0"
 edition = "2021"
 authors = ["fxd0h <weimaraner@gmail.com>"]
+readme = "README.md"
 license = "GPL-3.0-only"
 repository = "https://github.com/fxd0h/binkr"
 description = "Bink Audio packet decoder for Apple Silicon, written from a format description (part of binkr)"
@@ -24,3 +25,7 @@ path = "src/bin/judge_audio.rs"
 [[bin]]
 name = "time-audio"
 path = "src/bin/time_audio.rs"
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"
+targets = []
