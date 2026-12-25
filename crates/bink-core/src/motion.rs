@@ -125,44 +125,57 @@ type Row = [Lanes; 2];
 
 /// The six samples a b c d e f around a half sample give ((19 (c + d)) >> 1) + ((a + f) >> 1) - 2 (b + e) (04, 4.4). Here from bytes: since
 /// (19 s) >> 1 = 9 s + (s >> 1), the two halvings are done while the samples have 8 bits, by an instruction for sixteen of them.
+///
+/// Written as instructions, here and in `between_rows`: the compiler changes the order of the sums and then needs more of them.
 #[inline(always)]
-unsafe fn between_bytes([a, b, c, d, e, f]: [uint8x16_t; 6]) -> Row {
+fn between_bytes([a, b, c, d, e, f]: [uint8x16_t; 6]) -> Row {
+    let (left, right): (int16x8_t, int16x8_t);
+    // SAFETY: only registers, and NEON is always there.
     unsafe {
-        let (near, far) = (vhaddq_u8(c, d), vhaddq_u8(a, f));
-        let (nine, two) = (hidden::<9>(), hidden::<2>());
-        // Sums in 16 bits, five long instructions a half.
-        let mut left = vaddl_u8(vget_low_u8(near), vget_low_u8(far));
-        let mut right = vaddl_high_u8(near, far);
-        for v in [c, d] {
-            left = vmlal_u8(left, vget_low_u8(v), vget_low_u8(nine));
-            right = vmlal_high_u8(right, v, nine);
-        }
-        for v in [b, e] {
-            left = vmlsl_u8(left, vget_low_u8(v), vget_low_u8(two));
-            right = vmlsl_high_u8(right, v, two);
-        }
-        [Lanes(vreinterpretq_s16_u16(left)), Lanes(vreinterpretq_s16_u16(right))]
+        std::arch::asm!(
+            "uhadd {near}.16b, {c:v}.16b, {d:v}.16b",
+            "uhadd {far}.16b, {a:v}.16b, {f:v}.16b",
+            "uaddl {left:v}.8h, {near}.8b, {far}.8b",
+            "uaddl2 {right:v}.8h, {near}.16b, {far}.16b",
+            "uaddl {near}.8h, {c:v}.8b, {d:v}.8b",
+            "uaddl2 {far}.8h, {c:v}.16b, {d:v}.16b",
+            "mla {left:v}.8h, {near}.8h, {k:v}.h[0]",
+            "mla {right:v}.8h, {far}.8h, {k:v}.h[0]",
+            "uaddl {near}.8h, {b:v}.8b, {e:v}.8b",
+            "uaddl2 {far}.8h, {b:v}.16b, {e:v}.16b",
+            "mls {left:v}.8h, {near}.8h, {k:v}.h[1]",
+            "mls {right:v}.8h, {far}.8h, {k:v}.h[1]",
+            a = in(vreg) a, b = in(vreg) b, c = in(vreg) c, d = in(vreg) d, e = in(vreg) e, f = in(vreg) f,
+            k = in(vreg_low16) vreinterpretq_s16_s32(vdupq_n_s32(FACTORS)),
+            near = out(vreg) _, far = out(vreg) _, left = out(vreg) left, right = out(vreg) right,
+            options(pure, nomem, nostack, preserves_flags)
+        );
     }
+    [Lanes(left), Lanes(right)]
 }
-/// The same number in all bytes, in a way that the compiler cannot see: it would take the products with small numbers apart into more
-/// instructions than there are.
-#[inline(always)]
-fn hidden<const N: u8>() -> uint8x16_t {
-    // SAFETY: loads a constant into a register.
-    unsafe {
-        let v: uint8x16_t;
-        std::arch::asm!("movi {v:v}.16b, #{n}", v = lateout(vreg) v, n = const N, options(pure, nomem, nostack, preserves_flags));
-        v
-    }
-}
-/// The same from results of the first direction, which need 16 bits.
+/// 9 and 2, sixteen bits each.
+const FACTORS: i32 = 2 << 16 | 9;
+/// The same from results of the first direction, which need 16 bits. They lie between -64 and 319, so nothing runs over.
 #[inline(always)]
 fn between_rows([a, b, c, d, e, f]: [Row; 6]) -> Row {
-    // SAFETY: NEON is always there. A byte of 2 and a byte of 0 are a 2 in 16 bits.
-    let two = unsafe { vreinterpretq_s16_u16(vshrq_n_u16::<8>(vreinterpretq_u16_u8(hidden::<2>()))) };
     let part = |i: usize| {
-        let sum = ((c[i] + d[i]) * 19).shr::<1>() + (a[i] + f[i]).shr::<1>();
-        Lanes(unsafe { vmlsq_s16(sum.0, (b[i] + e[i]).0, two) })
+        let out: int16x8_t;
+        // SAFETY: as above.
+        unsafe {
+            std::arch::asm!(
+                "shadd {out:v}.8h, {a:v}.8h, {f:v}.8h",
+                "add {sum}.8h, {c:v}.8h, {d:v}.8h",
+                "ssra {out:v}.8h, {sum}.8h, #1",
+                "mla {out:v}.8h, {sum}.8h, {k:v}.h[0]",
+                "add {sum}.8h, {b:v}.8h, {e:v}.8h",
+                "mls {out:v}.8h, {sum}.8h, {k:v}.h[1]",
+                a = in(vreg) a[i].0, b = in(vreg) b[i].0, c = in(vreg) c[i].0, d = in(vreg) d[i].0, e = in(vreg) e[i].0, f = in(vreg) f[i].0,
+                k = in(vreg_low16) vreinterpretq_s16_s32(vdupq_n_s32(FACTORS)),
+                sum = out(vreg) _, out = out(vreg) out,
+                options(pure, nomem, nostack, preserves_flags)
+            );
+        }
+        Lanes(out)
     };
     [part(0), part(1)]
 }
@@ -203,15 +216,31 @@ unsafe fn luma_across<const W: usize>(from: *const u8, from_pitch: isize, to: *m
         }
     }
 }
-/// Goes down a column of sixteen: `$read` makes a row of the source ready once, `$mix` joins the six rows around each half sample.
+/// Goes down a column of sixteen: `$read` makes a row of the source ready once, `$mix` joins the six rows around each half sample. Four rows
+/// a turn, so that the rows seldom change their registers.
 macro_rules! go_down {
     ($rows:expr, $from:expr, $from_pitch:expr, $to:expr, $pitch:expr, $read:expr, $mix:expr) => {{
-        let source = |y: isize| $read($from.offset(y * $from_pitch));
-        let (mut a, mut b, mut c, mut d, mut e) = (source(-2), source(-1), source(0), source(1), source(2));
-        for y in 0..$rows {
-            let f = source(y + 3);
-            vst1q_u8($to.offset(y * $pitch), settle($mix([a, b, c, d, e, f])));
-            (a, b, c, d, e) = (b, c, d, e, f);
+        let (mut from, mut to) = ($from.offset(-2 * $from_pitch), $to);
+        let mut source = || {
+            let row = $read(from);
+            from = from.wrapping_offset($from_pitch);
+            row
+        };
+        let (mut a, mut b, mut c, mut d, mut e) = (source(), source(), source(), source(), source());
+        for _ in 0..$rows / 4 {
+            let mut put = |rows| {
+                vst1q_u8(to, settle($mix(rows)));
+                to = to.wrapping_offset($pitch);
+            };
+            let f = source();
+            put([a, b, c, d, e, f]);
+            let g = source();
+            put([b, c, d, e, f, g]);
+            let h = source();
+            put([c, d, e, f, g, h]);
+            let i = source();
+            put([d, e, f, g, h, i]);
+            (a, b, c, d, e) = (e, f, g, h, i);
         }
     }};
 }
