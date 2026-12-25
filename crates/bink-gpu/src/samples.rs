@@ -25,7 +25,8 @@ fn lines(s: Eight) -> Eight {
 fn turned(r: Eight) -> Eight {
     // SAFETY: as above.
     unsafe {
-        let shuffle = |r: Eight| -> Eight { std::array::from_fn(|i| if i & 1 == 0 { vzip1q_s16(r[i / 2], r[i / 2 + 4]) } else { vzip2q_s16(r[i / 2], r[i / 2 + 4]) }) };
+        let shuffle =
+            |r: Eight| -> Eight { std::array::from_fn(|i| if i & 1 == 0 { vzip1q_s16(r[i / 2], r[i / 2 + 4]) } else { vzip2q_s16(r[i / 2], r[i / 2 + 4]) }) };
         shuffle(shuffle(shuffle(r)))
     }
 }
@@ -52,6 +53,14 @@ pub unsafe fn add(rows: &Eight, to: *mut u8, pitch: isize) {
         let p = to.offset(y as isize * pitch);
         vst1_u8(p, vqmovun_s16(vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(r), vld1_u8(p)))));
     }
+}
+/// Adds one value to all samples.
+///
+/// # Safety
+/// As [`add`].
+#[inline]
+pub unsafe fn add_flat(v: i16, to: *mut u8, pitch: isize) {
+    add(&[vdupq_n_s16(v); 8], to, pitch);
 }
 /// The average of a block (03, 3.4).
 ///

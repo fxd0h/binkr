@@ -80,7 +80,8 @@ fn gpu_modes_are_real() {
     }
     // Light frames after the first: `Adaptive` must use both ways.
     let c = clip(Wish { key_every: 3, light: true, ..TWO });
-    let most = c.wish.width * c.wish.height / 64;
+    // Less than `HEAVY_PACKET` in src/api.rs.
+    let most = 17_000;
     assert!(c.starts.windows(2).enumerate().all(|(i, s)| i % 3 == 0 || s[1] - s[0] <= most), "the light frames are not light");
     let mut wrong = vec![];
     for mode in SHARED {
@@ -89,7 +90,7 @@ fn gpu_modes_are_real() {
             let ticket = d.submit_next_frame().unwrap();
             let want = match mode {
                 BackendMode::Adaptive if i % 3 != 0 => BackendMode::Cpu,
-                BackendMode::Adaptive => BackendMode::Hybrid,
+                BackendMode::Adaptive => BackendMode::Metal4,
                 chosen => chosen,
             };
             if (d.backend_in_use(), ticket.used_gpu) != (want, want != BackendMode::Cpu) {

@@ -14,17 +14,19 @@
 //! blocks, flat ones at once as slopes; then vertical edges; then horizontal ones. There is a barrier only where one group needs another.
 pub mod chooser;
 pub mod colour;
+mod parts;
 pub mod read;
 mod samples;
 
 pub use bink_core::{Error, Layout, Setup, Views, ViewsMut};
 pub use chooser::{Chooser, Way};
 
-use bink_core::bits::Tail;
 use bink_core::chroma;
 use bink_core::syntax::{self, FrameFlags, Kind};
 use gpu_plan::{At, Groups, Kernel, Place, Program, Step};
-use read::{Grid, Levels, Reader, Records};
+use parts::Part;
+use read::{Grid, Records};
+use std::sync::Mutex;
 
 pub const SOURCE: &str = include_str!("kernels.metal");
 
@@ -33,6 +35,13 @@ const GROUP: usize = 32;
 const LISTS: usize = 5;
 /// Room for coefficients, for each block of the picture on average. A frame with more goes to the CPU ([`Planned::OnCpu`]).
 const LEVELS_A_BLOCK: usize = 20;
+
+/// Bytes of a packet for each thread that reads it: waking one costs time too.
+const A_THREAD: usize = 6000;
+/// More threads than these gain nothing that is worth their cost.
+const MOST_THREADS: usize = 3;
+/// Macroblocks from which the two chroma planes of Hybrid get a thread each (a little under 1280x720).
+const LARGE: usize = 900;
 
 // The own buffers.
 const PLANES: usize = 0;
@@ -182,6 +191,7 @@ struct Kept {
     words: Vec<u16>,
     dcs: Vec<i16>,
     index: Vec<u32>,
+    changed: Vec<u32>,
 }
 
 /// One video. The four ways share one count of pictures.
@@ -195,13 +205,15 @@ pub struct Decoder {
     kept: [Kept; 2],
     /// The levels of both chroma planes.
     kept_levels: Vec<u32>,
-    /// Flags and key mark of the packet whose chroma is still to be drawn.
-    waiting: Option<(FrameFlags, bool)>,
+    /// The packet whose chroma is still to be drawn: flags, key mark, and `chroma_unknown` before it.
+    waiting: Option<(FrameFlags, bool, u32)>,
+    /// All pictures after this one had their chroma from [`Decoder::chroma`].
+    chroma_unknown: u32,
     serial: u32,
     /// `bink_core` knows all pictures after this one, and its serials are ours less `ahead`.
     unknown: u32,
     ahead: u32,
-    tail: Box<Tail>,
+    parts: Vec<Part>,
 }
 
 impl Decoder {
@@ -216,10 +228,11 @@ impl Decoder {
             kept: Default::default(),
             kept_levels: vec![],
             waiting: None,
+            chroma_unknown: 0,
             serial: 0,
             unknown: 0,
             ahead: 0,
-            tail: Box::new([0; std::mem::size_of::<Tail>()]),
+            parts: parts::parts(&layout, exists),
             setup,
             layout,
             core,
@@ -233,6 +246,8 @@ impl Decoder {
             // A `held` from before the turn is larger than any serial for a long time, and so not believed.
             self.serial = 0;
             self.unknown = 0;
+            self.chroma_unknown = 0;
+            self.kept.iter_mut().for_each(|k| k.changed.fill(0));
         }
         self.serial += 1;
         self.serial
@@ -242,6 +257,7 @@ impl Decoder {
     pub fn decode(&mut self, packet: &[u8], key: bool, from: Views, to: ViewsMut, held: Option<u32>) -> Result<u32, Error> {
         self.waiting = None;
         let serial = self.next_serial();
+        self.chroma_unknown = serial;
         let known = held.filter(|&h| h > self.unknown && h < serial).and_then(|h| h.checked_sub(self.ahead));
         match self.core.decode(packet, key, from, to, known) {
             Ok(own) => {
@@ -271,6 +287,7 @@ impl Decoder {
         // Whatever comes, `bink_core` does not see this picture.
         let serial = self.next_serial();
         self.unknown = serial;
+        let chroma_unknown = std::mem::replace(&mut self.chroma_unknown, serial);
         let (flags, slices) = syntax::head(&self.layout, packet)?;
         let l = &self.layout;
         let constant = flags.constant_alpha().filter(|_| self.setup.alpha);
@@ -309,32 +326,18 @@ impl Decoder {
                 k.words.resize(room.words_len, 0);
                 k.dcs.resize(room.blocks_len, 0);
                 k.index.resize(room.blocks_len, 0);
+                k.changed.resize(mbs, 0);
                 records[p] = Records { words: &mut k.words, dcs: &mut k.dcs, index: &mut k.index };
             }
             self.kept_levels.resize(r.levels / 3, 0);
         }
-        // Only intra macroblocks write their words; in a key frame all are.
-        if !key {
-            planes.iter().for_each(|&p| records[p].words.fill(0));
-        }
         let c = usize::from(chroma_on_cpu);
-        let store = [0, c, c, 0, 0];
-        let mut reader = Reader {
-            l,
-            flags,
-            key,
-            planes: &planes,
-            grid: &mut self.grid,
-            records,
-            store,
-            levels: [Levels { data: &mut levels[..r.levels], used: 0, full: false }, Levels { data: &mut self.kept_levels, used: 0, full: false }],
+        let packet =
+            parts::Packet { flags, key, planes: &planes, slices: &slices, store: [0, c, c, 0, 0], threads: (packet.len() / A_THREAD).clamp(1, MOST_THREADS) };
+        let used = match parts::read(&mut self.parts, &packet, &mut self.grid, &mut records, [&mut levels[..r.levels], &mut self.kept_levels])? {
+            parts::Read::Done(used) => used,
+            parts::Read::Full => return Ok(Planned::OnCpu),
         };
-        let read = reader.packet(&slices, &mut self.tail);
-        let used = reader.levels[0].used;
-        if reader.levels.iter().any(|l| l.full) {
-            return Ok(Planned::OnCpu);
-        }
-        read?;
 
         // ---- Lists and sizes
         let g = &self.grid;
@@ -478,34 +481,49 @@ impl Decoder {
         }
         *steps = together;
         if chroma_on_cpu {
-            self.waiting = Some((flags, key));
+            self.waiting = Some((flags, key, chroma_unknown));
         }
         Ok(Planned::Steps(serial))
     }
 
     /// Hybrid: draws both chroma planes of the packet that [`Decoder::plan`] read last. `from` must be finished; the GPU may be at work on the
-    /// other planes. Planes 0, 3 and 4 of the views are not looked at.
-    pub fn chroma(&mut self, from: Views, to: ViewsMut) -> Result<(), Error> {
-        let Some((flags, key)) = self.waiting.take() else { return Ok(()) };
+    /// other planes. Planes 0, 3 and 4 of the views are not looked at. `held`: the serial of the picture that `to` holds, from any of the
+    /// ways, if nothing else was written there since; its unchanged blocks are then left alone. `None` is always right.
+    pub fn chroma(&mut self, from: Views, to: ViewsMut, held: Option<u32>) -> Result<(), Error> {
+        let Some((flags, key, unknown)) = self.waiting.take() else { return Ok(()) };
         let l = &self.layout;
         let [_, a, b, ..] = to.planes;
-        for ((p, plane), k) in [(1, a), (2, b)].into_iter().zip(&mut self.kept) {
-            let fits = |len: usize, pitch: usize| pitch >= l.columns(p) && len >= pitch * (l.rows(p) - 1) + l.columns(p);
-            if !fits(plane.len(), to.pitch[p]) || !(key || fits(from.planes[p].len(), from.pitch[p])) {
-                return Err(Error::Plane);
-            }
-            let mut plane = colour::Plane {
-                to: plane,
+        let fits = |p: usize, len: usize, pitch: usize| pitch >= l.columns(p) && len >= pitch * (l.rows(p) - 1) + l.columns(p);
+        if [(1, a.len()), (2, b.len())].iter().any(|&(p, n)| !fits(p, n, to.pitch[p]) || !(key || fits(p, from.planes[p].len(), from.pitch[p]))) {
+            return Err(Error::Plane);
+        }
+        let levels = &self.kept_levels[..];
+        // `changed` speaks about a picture when all after it were drawn here.
+        let serial = self.serial;
+        let held = held.filter(|&h| h >= unknown && h < serial);
+        let [ka, kb] = &mut self.kept;
+        let planes = [(1, a, ka), (2, b, kb)].map(|(p, to_plane, k)| {
+            Mutex::new(colour::Plane {
+                to: to_plane,
                 pitch: to.pitch[p],
                 from: from.planes[p],
                 from_pitch: from.pitch[p],
                 words: &mut k.words,
                 dcs: &k.dcs,
                 index: &k.index,
-                levels: &self.kept_levels,
-            };
-            colour::draw(l, flags, key, &self.grid, &mut plane);
+                levels,
+                changed: &mut k.changed,
+                serial,
+                held,
+            })
+        });
+        let draw = |i: usize| colour::draw(l, flags, key, &self.grid, &mut planes[i].lock().unwrap_or_else(|e| e.into_inner()));
+        if self.grid.kinds.len() >= LARGE {
+            parts::at_once(2, draw)
+        } else {
+            (0..2).for_each(draw)
         }
+        self.chroma_unknown = unknown;
         Ok(())
     }
 }
@@ -529,7 +547,11 @@ unsafe impl Plain for PlaneRoom {}
 fn cast<T: Plain>(b: &mut [u8]) -> Result<&mut [T], Error> {
     // SAFETY: `Plain` says that all bytes are fine.
     let (before, values, _) = unsafe { b.align_to_mut::<T>() };
-    if before.is_empty() { Ok(values) } else { Err(Error::Plane) }
+    if before.is_empty() {
+        Ok(values)
+    } else {
+        Err(Error::Plane)
+    }
 }
 
 /// 1 for the chroma planes, which have half the size, else 0.

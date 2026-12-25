@@ -294,23 +294,29 @@ impl Metal4VideoState {
         let barrier = |name: &[u8]| msg3_void_usize_usize_usize(enc, sel(name), MTL_STAGE_DISPATCH, MTL_STAGE_DISPATCH, MTL4_VISIBILITY_OPTION_DEVICE);
         barrier(b"barrierAfterQueueStages:beforeStages:visibilityOptions:\0");
         let table = slot.arg_table.as_ptr();
+        // A selector is looked up by its name: once a frame, not once a buffer.
+        let set_address = sel(b"setAddress:atIndex:\0");
+        let set_pipeline = sel(b"setComputePipelineState:\0");
+        let set_table = sel(b"setArgumentTable:\0");
+        let set_memory = sel(b"setThreadgroupMemoryLength:atIndex:\0");
+        let dispatch = sel(b"dispatchThreadgroups:threadsPerThreadgroup:\0");
         for (step, pipeline, addresses, indirect) in ready {
             if step.after_earlier {
                 barrier(b"barrierAfterEncoderStages:beforeEncoderStages:visibilityOptions:\0");
             }
             for (i, address) in addresses.into_iter().enumerate() {
-                msg2_void_u64_usize(table, sel(b"setAddress:atIndex:\0"), address, i);
+                msg2_void_u64_usize(table, set_address, address, i);
             }
-            msg1_void_id(enc, sel(b"setComputePipelineState:\0"), pipeline);
+            msg1_void_id(enc, set_pipeline, pipeline);
             // The encoder takes the table's contents at each dispatch.
-            msg1_void_id(enc, sel(b"setArgumentTable:\0"), table);
+            msg1_void_id(enc, set_table, table);
             for (i, &len) in step.threadgroup_memory.iter().enumerate() {
-                msg2_void_usize_usize(enc, sel(b"setThreadgroupMemoryLength:atIndex:\0"), len, i);
+                msg2_void_usize_usize(enc, set_memory, len, i);
             }
             let [x, y, z] = step.threads_per_group;
             let per_group = MTLSize::new(x, y, z);
             match step.groups {
-                Groups::Fixed([x, y, z]) => msg2_void_size_size(enc, sel(b"dispatchThreadgroups:threadsPerThreadgroup:\0"), MTLSize::new(x, y, z), per_group),
+                Groups::Fixed([x, y, z]) => msg2_void_size_size(enc, dispatch, MTLSize::new(x, y, z), per_group),
                 Groups::Indirect(_) => msg2_void_u64_size(enc, sel(b"dispatchThreadgroupsWithIndirectBuffer:threadsPerThreadgroup:\0"), indirect, per_group),
             }
         }

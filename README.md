@@ -20,9 +20,9 @@ The mode can change between any two frames, and the pictures are the same in all
 | mode | what happens |
 |---|---|
 | `Cpu` (default) | everything on one CPU core; the GPU stays free |
-| `Metal4` | the CPU reads the bits, the GPU draws all planes |
+| `Metal4` | the CPU reads the bits (up to three threads), the GPU draws all planes |
 | `Hybrid` | luma, alpha and HDR on the GPU, chroma on the CPU at the same time |
-| `Adaptive` | light frames as `Cpu`; key frames, and frames over one byte for 64 pixels, as `Hybrid` |
+| `Adaptive` | light frames as `Cpu`; key frames, and packets over 17,000 bytes, as `Metal4` |
 
 A frame with very many coefficients is decoded by the CPU in every mode. In all but `Cpu` the planes lie in shared Metal buffers, and a shared event tells a Metal queue when a picture is finished.
 `Decoder::backend_in_use()` (C: `binkr_get_backend_in_use()`) says what really decoded the last frame.

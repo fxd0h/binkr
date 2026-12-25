@@ -27,7 +27,7 @@ or `HYBRID`. They differ for the light frames of `ADAPTIVE`, and where there is 
 | `BINKR_BACKEND_CPU` | `0` | CPU, pictures in ordinary memory |
 | `BINKR_BACKEND_METAL4` | `1` | the CPU reads the bits, the GPU draws all planes |
 | `BINKR_BACKEND_HYBRID` | `2` | luma, alpha and HDR on the GPU, chroma on the CPU at the same time |
-| `BINKR_BACKEND_ADAPTIVE` | `3` | light frames on the CPU, key frames and heavy frames as `HYBRID` |
+| `BINKR_BACKEND_ADAPTIVE` | `3` | light frames on the CPU, key frames and heavy frames as `METAL4` |
 
 The first change away from `CPU` moves the pictures into the shared buffers, where they stay. Pointers taken before are no longer good.
 
