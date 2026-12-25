@@ -108,6 +108,10 @@ target/release/c_example target/made.bk2
 
 ### Rust
 
+```bash
+cargo add binkr
+```
+
 ```rust,no_run
 use binkr::{BackendMode, Decoder, OpenConfig};
 

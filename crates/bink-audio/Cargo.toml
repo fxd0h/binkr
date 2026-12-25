@@ -2,13 +2,13 @@
 # Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 
 [package]
-name = "bink-audio"
-version = "0.1.0"
+name = "binkr-audio"
+version = "0.3.0"
 edition = "2021"
 authors = ["fxd0h <weimaraner@gmail.com>"]
 license = "GPL-3.0-only"
+repository = "https://github.com/fxd0h/binkr"
 description = "Bink Audio packet decoder for Apple Silicon, written from a format description (part of binkr)"
-publish = false
 
 [lib]
 name = "packet_audio"

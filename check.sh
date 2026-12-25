@@ -15,7 +15,7 @@ step "words"
 python3 -I tools/words.py
 
 step "format"
-cargo fmt -p binkr -p gpu-plan --check
+cargo fmt -p binkr -p binkr-gpu-plan --check
 
 step "clippy"
 "$cargo" clippy --workspace --all-targets --quiet 2>&1 | grep -E -A6 '^error|^warning: .binkr. ' && { echo "clippy is not content"; exit 1; }
@@ -23,7 +23,7 @@ step "clippy"
 
 step "tests"
 "$cargo" test --workspace --release
-"$cargo" test -p bink-audio --release --features faults --test faults
+"$cargo" test -p binkr-audio --release --features faults --test faults
 if [ "${1:-}" = --gpu ]; then
   "$cargo" test --release --test metal -- --include-ignored
 fi
