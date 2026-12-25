@@ -3,7 +3,7 @@
 
 [package]
 name = "binkr"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.88"
 authors = ["fxd0h <weimaraner@gmail.com>"]
@@ -22,10 +22,10 @@ path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-bink-core = { package = "binkr-core", version = "=0.2.1", path = "crates/bink-core" }
-bink-audio = { package = "binkr-audio", version = "=0.2.1", path = "crates/bink-audio" }
-bink-gpu = { package = "binkr-gpu", version = "=0.2.1", path = "crates/bink-gpu" }
-gpu-plan = { package = "binkr-gpu-plan", version = "=0.2.1", path = "crates/gpu-plan" }
+bink-core = { package = "binkr-core", version = "=0.3.0", path = "crates/bink-core" }
+packet_audio = { package = "binkr-audio", version = "=0.3.0", path = "crates/bink-audio" }
+bink-gpu = { package = "binkr-gpu", version = "=0.3.0", path = "crates/bink-gpu" }
+gpu-plan = { package = "binkr-gpu-plan", version = "=0.3.0", path = "crates/gpu-plan" }
 
 [profile.release]
 opt-level = 3

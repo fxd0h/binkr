@@ -1,6 +1,8 @@
 # Changes
 
-## Not released
+## 0.3.0
+
+The first version on crates.io. The parts are packages of their own there (`binkr-core`, `binkr-audio`, `binkr-gpu`, `binkr-gpu-plan`); programs need only `binkr`.
 
 For programs that bring their own memory and files: `copy_frame` and `decode_next_frame_into` put pictures into planes of the caller,
 `from_reader` reads through a trait (in C through three functions), `from_memory` uses a file in memory in place, and `file_length` tells its
