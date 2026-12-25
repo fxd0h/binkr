@@ -1,0 +1,12 @@
+[package]
+name = "bink-gpu"
+version = "0.1.0"
+edition = "2021"
+authors = ["fxd0h"]
+license = "GPL-3.0-only"
+description = "Bink 2 video on the GPU of Apple Silicon: reads a packet on the CPU and gives a plan of Metal 4 compute steps (part of binkr)"
+publish = false
+
+[dependencies]
+bink-core = { path = "../bink-core" }
+gpu-plan = { path = "../gpu-plan" }

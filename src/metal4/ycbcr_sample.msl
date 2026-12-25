@@ -1,0 +1,149 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// Ready-to-use Metal 4 YCbCr sampling shader for game render/compute passes.
+// Samples directly from binkr's zero-copy unified-memory Y/Cr/Cb/(A) buffers
+// using the MTLGPUAddress / MTLBuffer handles returned in FrameView.
+
+constant uint BINKR_YCBCR_BT709       = 1u << 0;
+constant uint BINKR_YCBCR_FULL_RANGE  = 1u << 1;
+constant uint BINKR_YCBCR_HAS_ALPHA   = 1u << 2;
+
+struct BinkrYcbcrParams {
+    uint width;
+    uint height;
+    uint y_pitch;
+    uint c_pitch;
+    uint flags;
+    uint pad0;
+    uint pad1;
+    uint pad2;
+};
+
+// Bilinearly samples a half-resolution chroma plane at full-resolution pixel (fx, fy).
+inline float sample_chroma_bilinear(
+    device const uchar* plane,
+    uint c_pitch,
+    uint cw,
+    uint ch,
+    uint2 px)
+{
+    float sx = (float(px.x) - 0.5f) * 0.5f;
+    float sy = (float(px.y) - 0.5f) * 0.5f;
+    sx = clamp(sx, 0.0f, float(cw - 1u));
+    sy = clamp(sy, 0.0f, float(ch - 1u));
+    uint x0 = uint(sx);
+    uint y0 = uint(sy);
+    uint x1 = min(x0 + 1u, cw - 1u);
+    uint y1 = min(y0 + 1u, ch - 1u);
+    float tx = sx - float(x0);
+    float ty = sy - float(y0);
+
+    float p00 = float(plane[y0 * c_pitch + x0]);
+    float p10 = float(plane[y0 * c_pitch + x1]);
+    float p01 = float(plane[y1 * c_pitch + x0]);
+    float p11 = float(plane[y1 * c_pitch + x1]);
+
+    float top = mix(p00, p10, tx);
+    float bot = mix(p01, p11, tx);
+    return mix(top, bot, ty) * (1.0f / 255.0f);
+}
+
+// Inline helper usable from any Metal 4 fragment or compute shader.
+inline half4 binkr_sample_ycbcr(
+    device const uchar* y_buf,
+    device const uchar* cr_buf,
+    device const uchar* cb_buf,
+    device const uchar* a_buf,
+    constant BinkrYcbcrParams& params,
+    uint2 px)
+{
+    uint cw = (params.width + 1u) >> 1;
+    uint ch = (params.height + 1u) >> 1;
+
+    float y  = float(y_buf[px.y * params.y_pitch + px.x]) * (1.0f / 255.0f);
+    float cr = sample_chroma_bilinear(cr_buf, params.c_pitch, cw, ch, px);
+    float cb = sample_chroma_bilinear(cb_buf, params.c_pitch, cw, ch, px);
+
+    float3 rgb;
+    if ((params.flags & BINKR_YCBCR_FULL_RANGE) != 0u) {
+        float cb_c = cb - 0.5f;
+        float cr_c = cr - 0.5f;
+        if ((params.flags & BINKR_YCBCR_BT709) != 0u) {
+            rgb.r = y + 1.5748f * cr_c;
+            rgb.g = y - 0.1873f * cb_c - 0.4681f * cr_c;
+            rgb.b = y + 1.8556f * cb_c;
+        } else {
+            rgb.r = y + 1.4020f * cr_c;
+            rgb.g = y - 0.344136f * cb_c - 0.714136f * cr_c;
+            rgb.b = y + 1.7720f * cb_c;
+        }
+    } else {
+        // Studio/video range (Y in [16..235], C in [16..240])
+        float y_s  = (y - (16.0f / 255.0f)) * (255.0f / 219.0f);
+        float cb_c = (cb - (128.0f / 255.0f)) * (255.0f / 224.0f);
+        float cr_c = (cr - (128.0f / 255.0f)) * (255.0f / 224.0f);
+        if ((params.flags & BINKR_YCBCR_BT709) != 0u) {
+            rgb.r = y_s + 1.5748f * cr_c;
+            rgb.g = y_s - 0.1873f * cb_c - 0.4681f * cr_c;
+            rgb.b = y_s + 1.8556f * cb_c;
+        } else {
+            rgb.r = y_s + 1.4020f * cr_c;
+            rgb.g = y_s - 0.344136f * cb_c - 0.714136f * cr_c;
+            rgb.b = y_s + 1.7720f * cb_c;
+        }
+    }
+
+    float a = ((params.flags & BINKR_YCBCR_HAS_ALPHA) != 0u && a_buf != nullptr)
+        ? float(a_buf[px.y * params.y_pitch + px.x]) * (1.0f / 255.0f)
+        : 1.0f;
+
+    return half4(half3(saturate(rgb)), half(a));
+}
+
+// Compute kernel: converts unified-memory Y/Cr/Cb/(A) buffers into an RGBA texture.
+// Dispatch with threadgroup size (32, 1, 1) aligned to Apple Silicon SIMD-group width.
+kernel void binkr_ycbcr_to_rgba(
+    constant BinkrYcbcrParams& params [[buffer(0)]],
+    device const uchar* y_buf         [[buffer(1)]],
+    device const uchar* cr_buf        [[buffer(2)]],
+    device const uchar* cb_buf        [[buffer(3)]],
+    device const uchar* a_buf         [[buffer(4)]],
+    texture2d<half, access::write> out_tex [[texture(0)]],
+    uint2 gid                         [[thread_position_in_grid]])
+{
+    if (gid.x >= params.width || gid.y >= params.height) {
+        return;
+    }
+    half4 color = binkr_sample_ycbcr(y_buf, cr_buf, cb_buf, a_buf, params, gid);
+    out_tex.write(color, gid);
+}
+
+struct BinkrQuadOut {
+    float4 position [[position]];
+    float2 uv;
+};
+
+// Full-screen triangle vertex shader (draw 3 vertices, no vertex buffer needed).
+vertex BinkrQuadOut binkr_ycbcr_vertex(uint vid [[vertex_id]]) {
+    float2 pos = float2((vid << 1) & 2u, vid & 2u);
+    BinkrQuadOut out;
+    out.position = float4(pos * 2.0f - 1.0f, 0.0f, 1.0f);
+    out.uv = float2(pos.x, 1.0f - pos.y);
+    return out;
+}
+
+// Fragment shader for direct rendering inside a Metal 4 render pass.
+fragment half4 binkr_ycbcr_fragment(
+    BinkrQuadOut in                   [[stage_in]],
+    constant BinkrYcbcrParams& params [[buffer(0)]],
+    device const uchar* y_buf         [[buffer(1)]],
+    device const uchar* cr_buf        [[buffer(2)]],
+    device const uchar* cb_buf        [[buffer(3)]],
+    device const uchar* a_buf         [[buffer(4)]])
+{
+    uint2 px = uint2(
+        min(uint(in.uv.x * float(params.width)), params.width - 1u),
+        min(uint(in.uv.y * float(params.height)), params.height - 1u));
+    return binkr_sample_ycbcr(y_buf, cr_buf, cb_buf, a_buf, params, px);
+}

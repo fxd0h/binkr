@@ -1,0 +1,23 @@
+[package]
+name = "bink-audio"
+version = "0.1.0"
+edition = "2021"
+authors = ["fxd0h"]
+license = "GPL-3.0-only"
+description = "Bink Audio packet decoder for Apple Silicon, written from a format description (part of binkr)"
+publish = false
+
+[lib]
+name = "packet_audio"
+
+[features]
+# Lets tests/faults.rs damage the fast decoder on purpose.
+faults = []
+
+[[bin]]
+name = "judge-audio"
+path = "src/bin/judge_audio.rs"
+
+[[bin]]
+name = "time-audio"
+path = "src/bin/time_audio.rs"

@@ -1,0 +1,32 @@
+[package]
+name = "binkr"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+authors = ["fxd0h"]
+license = "GPL-3.0-only"
+description = "Bink 2 video and Bink Audio decoder for Apple Silicon, with a Rust and a C API"
+repository = "https://github.com/fxd0h/binkr"
+keywords = ["bink2", "video", "decoder", "neon", "metal4"]
+categories = ["multimedia::video", "multimedia::audio"]
+
+[workspace]
+members = ["crates/bink-core", "crates/bink-audio", "crates/bink-gpu", "crates/gpu-plan"]
+
+[lib]
+name = "binkr"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+bink-core = { path = "crates/bink-core" }
+bink-audio = { path = "crates/bink-audio" }
+bink-gpu = { path = "crates/bink-gpu" }
+gpu-plan = { path = "crates/gpu-plan" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
