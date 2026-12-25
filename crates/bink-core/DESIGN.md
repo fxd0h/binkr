@@ -16,8 +16,10 @@ block row behind**, on rows still in the first or second level cache.
 | Motion edges as bit masks | four vector pairs compared at once; a row with even motion costs a few instructions | same |
 | Transform by the places used | an OR of the places tells which halves of the block are zero: four variants | bench `key` |
 | One vector for four quarters = one 32x32 prediction | the vertical filter starts once, not twice | bench `pan` |
-| Symbol and level from one 4096-entry table, place and weight in one word | one load a coefficient pair in the usual case | bench `key` |
-| Threads by slice | OPTION, lowers the wait and not the work. Seams between slices are finished afterwards | not before the total work is good |
+| Up to two pairs of zeros and level, and the end after them, from one 2048-entry table; place and weight in one word | fewer steps, so fewer wrong guesses of the branch at the end of a block | bench |
+| DC differences always two at a time, flat residuals always added | a fixed number of steps has no wrong guesses | bench |
+| The next macroblock's reference is asked for ahead | it most often lies to the right of this one's | bench |
+| Threads by slice | An option (`set_threads`): it lowers the wait, not the work. Each slice leaves out the block rows at its borders; they are finished after all slices, vertical edges before horizontal ones | bench with 1, 2, 4, 8 threads: wall and CPU time |
 
 **Memory.** Per block one 16-bit word a plane (intra mark, class, DC), per quarter one vector, per macroblock kind, two quantisers, serial.
 1080p: about 0.2 MB, touched in order. Pitch: multiple of 64, never of 1024 (32 rows of two pictures would fall in the same cache sets).
@@ -27,7 +29,5 @@ padded copy. All sample positions come from limited vectors (04, 4.3) and checke
 positions are checked. On an error the picture is unfinished and the serials are void.
 
 **Parts** (one file each, so that a change of the contract stays local): `tables` 07, `bits`, `syntax` 01 to 04.1, `motion` 04, `transform` 05,
-`smooth` 06, `walk` = the order of work, `plain` = the same format written slowly, whole picture by whole picture (test reference),
+`smooth` 06, `walk` = the order of work, `pool` = the threads, `lanes` = eight 16-bit numbers as one, `plain` = the same format written slowly, whole picture by whole picture (test reference),
 `maker` = random valid streams, `container` + `bin/judge` = files.
-
-**Later, Metal 4** (cut.md 3): the walk stays on the CPU for the bits and hands out compact lists by kind of block; tiles smooth themselves.

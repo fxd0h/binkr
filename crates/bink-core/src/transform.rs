@@ -87,9 +87,12 @@ pub unsafe fn add(rows: &[Lanes; 8], dst: *mut u8, pitch: isize) {
 /// Eight rows of sixteen bytes at `dst` must be valid.
 #[inline(always)]
 pub unsafe fn add_flat_pair(v: [i32; 2], dst: *mut u8, pitch: isize) {
-    // Adding 255 or more to a byte is the same as adding 255 when the sum is limited, so bytes do.
-    let part = |f: fn(i32) -> i32| unsafe { vcombine_u8(vdup_n_u8(f(v[0]).clamp(0, 255) as u8), vdup_n_u8(f(v[1]).clamp(0, 255) as u8)) };
-    let (up, down) = (part(|v| v), part(|v| -v));
+    // Adding 255 or more to a byte is the same as adding 255 when the sum is limited, so bytes do: one part up, one part down.
+    let (up, down) = unsafe {
+        let v = vcombine_s16(vdup_n_s16(v[0] as i16), vdup_n_s16(v[1] as i16));
+        let wide = |n: uint8x8_t| vzip1q_u8(vcombine_u8(n, n), vcombine_u8(n, n));
+        (wide(vqmovun_s16(v)), wide(vqmovun_s16(vnegq_s16(v))))
+    };
     for y in 0..8 {
         unsafe {
             let p = dst.offset(y * pitch);

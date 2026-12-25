@@ -112,35 +112,35 @@ pub unsafe fn horizontal8(q0: *mut u8, pitch: isize) {
 /// Draws a flat block as a slope (06, 6.3). `words` points at the block's word, `row` words from one block row to the next.
 ///
 /// # Safety
-/// The eight words around must be readable, eight rows of eight bytes at `dst` writable.
+/// The words from that above left to that below right must be readable, eight rows of eight bytes at `dst` writable.
 #[inline(always)]
 pub unsafe fn slope(words: *const u16, row: isize, limit: i16, dst: *mut u8, pitch: isize) {
     unsafe {
-        let word = |dx: isize, dy: isize| words.offset(dy * row + dx).read() as i32;
-        let own = word(0, 0);
+        // A row of three blocks: left, middle, right.
+        let three = |dy: isize| vreinterpret_s16_u16(vld1_u16(words.offset(dy * row - 1)));
+        let here = three(0);
+        // Loads of four words. In the row below the odd one is that before, not that after: so nothing behind the last word of a plane is read.
+        let below = vreinterpret_s16_u16(vld1_u16(words.offset(row - 2)));
+        let below = vext_s16::<1>(below, below);
+        let own = vdup_lane_s16::<1>(here);
+        let limit = vdup_n_s16(limit);
         // Only a flat intra word is nearer than 0x1801 to another one, and a limit is at most 2040.
-        let near = |w: i32, other: i32| if (w - own).abs() < i32::from(limit) { w } else { other };
-        let (left, right) = (near(word(-1, 0), own), near(word(1, 0), own));
-        let (up, down) = (near(word(0, -1), own), near(word(0, 1), own));
-        let (ul, ur) = (near(word(-1, -1), left), near(word(1, -1), right));
-        let (dl, dr) = (near(word(-1, 1), left), near(word(1, 1), right));
-        if (left ^ own) | (right ^ own) | (up ^ own) | (down ^ own) | (ul ^ own) | (ur ^ own) | (dl ^ own) | (dr ^ own) == 0 {
-            let v = vdup_n_u8((((own & 0x1fff) + 4) >> 3).min(255) as u8);
-            return (0..8).for_each(|y| vst1_u8(dst.offset(y * pitch), v));
-        }
-        let dc = |w: i32| (w & 0x1fff) as i16;
+        let near = |v: int16x4_t, other: int16x4_t| vbsl_s16(vcgt_s16(limit, vabd_s16(v, own)), v, other);
+        // The sides fall back to the own word; the rows above and below to the row of the sides, which has just the right word in each place.
+        let sides = near(here, own);
+        let dc = |v: int16x4_t| vand_s16(v, vdup_n_s16(0x1fff));
         // The factors are halved, since the high multiply doubles. Far side: shifts 7, 5, 4 and none at the first step.
         let strong = vld1q_s16([13312i16, 9216, 6144, 3584, 3584, 6144, 9216, 13312].as_ptr());
         let weak = vld1q_s16([0i16, -7, -5, -4, -4, -5, -7, 0].as_ptr());
         let there = vld1q_s16([0i16, -1, -1, -1, -1, -1, -1, 0].as_ptr());
-        let line = |a: i32, m: i32, z: i32| {
-            let (a, m, z) = (dc(a), dc(m), dc(z));
-            let (a, z) = (vdup_n_s16(a - m), vdup_n_s16(z - m));
-            let near = vqdmulhq_s16(vcombine_s16(a, z), strong);
-            let far = vandq_s16(vshlq_s16(vcombine_s16(z, a), weak), there);
-            vaddq_s16(vaddq_s16(vdupq_n_s16(m + 4), near), far)
+        let line = |v: int16x4_t| {
+            let v = dc(v);
+            let from = vsub_s16(v, vdup_lane_s16::<1>(v));
+            let ends = vcombine_s16(vdup_lane_s16::<0>(from), vdup_lane_s16::<2>(from));
+            let far = vandq_s16(vshlq_s16(vextq_s16::<4>(ends, ends), weak), there);
+            vaddq_s16(vaddq_s16(vaddq_s16(vdupq_lane_s16::<1>(v), vdupq_n_s16(4)), vqdmulhq_s16(ends, strong)), far)
         };
-        let (top, mid, low) = (line(ul, up, ur), line(left, own, right), line(dl, down, dr));
+        let (top, mid, low) = (line(near(three(-1), sides)), line(sides), line(near(below, sides)));
         let (a, z) = (vsubq_s16(top, mid), vsubq_s16(low, mid));
         let k = vget_low_s16(strong);
         let put = |y: isize, near: int16x8_t| vst1_u8(dst.offset(y * pitch), vqshrun_n_s16::<3>(near));
