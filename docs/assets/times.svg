@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="t">Mean time of a frame, in ms</title>
+  <desc id="d">Cpu 0.52, 0.52, 0.52 ms; Metal4 0.44, 0.55, 0.28 ms; Hybrid 0.71, 0.55, 0.36 ms: CPU time over all threads, time to the finished picture with one frame in flight, and time for each frame with two in flight.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0b101b"/><stop offset="100%" stop-color="#111827"/></linearGradient>
+  </defs>
+  <rect width="1200" height="560" rx="16" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="558" rx="15" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <text x="44" y="54" fill="#f8fafc" font-size="26" font-weight="700">Mean time of a frame, in ms</text>
+  <text x="44" y="84" fill="#a9b6c9" font-size="17">43 real files, 18,284 frames, most of them 1920x1080. M5 Pro with nothing else running. Shorter is better.</text>
+  <line x1="360" y1="112" x2="360" y2="494" stroke="#4a5b75" stroke-width="1.5"/>
+  <text x="360" y="520" fill="#a9b6c9" font-size="16" text-anchor="middle">0</text>
+  <line x1="556.0" y1="112" x2="556.0" y2="494" stroke="#233047" stroke-width="1.5" stroke-dasharray="4 5"/>
+  <text x="556.0" y="520" fill="#a9b6c9" font-size="16" text-anchor="middle">0.2</text>
+  <line x1="752.0" y1="112" x2="752.0" y2="494" stroke="#233047" stroke-width="1.5" stroke-dasharray="4 5"/>
+  <text x="752.0" y="520" fill="#a9b6c9" font-size="16" text-anchor="middle">0.4</text>
+  <line x1="948.0" y1="112" x2="948.0" y2="494" stroke="#233047" stroke-width="1.5" stroke-dasharray="4 5"/>
+  <text x="948.0" y="520" fill="#a9b6c9" font-size="16" text-anchor="middle">0.6</text>
+  <text x="970.0" y="520" fill="#a9b6c9" font-size="16">ms</text>
+  <text x="44" y="166" fill="#f8fafc" font-size="19" font-weight="700">CPU time</text>
+  <text x="44" y="191" fill="#a9b6c9" font-size="16">all threads together</text>
+  <text x="348" y="143" fill="#dbe4f0" font-size="16" text-anchor="end">Cpu</text>
+  <path d="M 360 124 H 865.6 q 4 0 4 4 V 146 q 0 4 -4 4 H 360 Z" fill="#338ced"/>
+  <text x="879.6" y="143" fill="#f8fafc" font-size="17" font-weight="700">0.52</text>
+  <text x="348" y="179" fill="#dbe4f0" font-size="16" text-anchor="end">Metal4</text>
+  <path d="M 360 160 H 787.2 q 4 0 4 4 V 182 q 0 4 -4 4 H 360 Z" fill="#e76624"/>
+  <text x="801.2" y="179" fill="#f8fafc" font-size="17" font-weight="700">0.44</text>
+  <text x="348" y="215" fill="#dbe4f0" font-size="16" text-anchor="end">Hybrid</text>
+  <path d="M 360 196 H 1051.8 q 4 0 4 4 V 218 q 0 4 -4 4 H 360 Z" fill="#00a888"/>
+  <text x="1065.8" y="215" fill="#f8fafc" font-size="17" font-weight="700">0.71</text>
+  <text x="44" y="292" fill="#f8fafc" font-size="19" font-weight="700">One frame in flight</text>
+  <text x="44" y="317" fill="#a9b6c9" font-size="16">to the finished picture</text>
+  <text x="348" y="269" fill="#dbe4f0" font-size="16" text-anchor="end">Cpu</text>
+  <path d="M 360 250 H 865.6 q 4 0 4 4 V 272 q 0 4 -4 4 H 360 Z" fill="#338ced"/>
+  <text x="879.6" y="269" fill="#f8fafc" font-size="17" font-weight="700">0.52</text>
+  <text x="348" y="305" fill="#dbe4f0" font-size="16" text-anchor="end">Metal4</text>
+  <path d="M 360 286 H 895.0 q 4 0 4 4 V 308 q 0 4 -4 4 H 360 Z" fill="#e76624"/>
+  <text x="909.0" y="305" fill="#f8fafc" font-size="17" font-weight="700">0.55</text>
+  <text x="348" y="341" fill="#dbe4f0" font-size="16" text-anchor="end">Hybrid</text>
+  <path d="M 360 322 H 895.0 q 4 0 4 4 V 344 q 0 4 -4 4 H 360 Z" fill="#00a888"/>
+  <text x="909.0" y="341" fill="#f8fafc" font-size="17" font-weight="700">0.55</text>
+  <text x="44" y="418" fill="#f8fafc" font-size="19" font-weight="700">Two in flight</text>
+  <text x="44" y="443" fill="#a9b6c9" font-size="16">for each frame</text>
+  <text x="348" y="395" fill="#dbe4f0" font-size="16" text-anchor="end">Cpu</text>
+  <path d="M 360 376 H 865.6 q 4 0 4 4 V 398 q 0 4 -4 4 H 360 Z" fill="#338ced"/>
+  <text x="879.6" y="395" fill="#f8fafc" font-size="17" font-weight="700">0.52</text>
+  <text x="348" y="431" fill="#dbe4f0" font-size="16" text-anchor="end">Metal4</text>
+  <path d="M 360 412 H 630.4 q 4 0 4 4 V 434 q 0 4 -4 4 H 360 Z" fill="#e76624"/>
+  <text x="644.4" y="431" fill="#f8fafc" font-size="17" font-weight="700">0.28</text>
+  <text x="348" y="467" fill="#dbe4f0" font-size="16" text-anchor="end">Hybrid</text>
+  <path d="M 360 448 H 708.8 q 4 0 4 4 V 470 q 0 4 -4 4 H 360 Z" fill="#00a888"/>
+  <text x="722.8" y="467" fill="#f8fafc" font-size="17" font-weight="700">0.36</text>
+</svg>
