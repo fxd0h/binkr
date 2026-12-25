@@ -1,11 +1,13 @@
-![binkr: scattered blocks of data become a clear film frame, with its sound wave below](docs/assets/banner.webp)
+![binkr: scattered blocks of data become a clear film frame, with its sound wave below](https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/banner.webp)
 
 # binkr
 
 [![check](https://github.com/fxd0h/binkr/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/fxd0h/binkr/actions/workflows/check.yml)
-[![version](https://img.shields.io/github/v/tag/fxd0h/binkr?label=version)](https://github.com/fxd0h/binkr/tags)
-[![licence](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
-[![rust](https://img.shields.io/badge/rust-%E2%89%A5%201.88-orange)](Cargo.toml)
+[![crates.io](https://img.shields.io/crates/v/binkr)](https://crates.io/crates/binkr)
+[![docs.rs](https://img.shields.io/docsrs/binkr)](https://docs.rs/binkr)
+[![downloads](https://img.shields.io/crates/d/binkr)](https://crates.io/crates/binkr)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](https://github.com/fxd0h/binkr/blob/main/LICENSE)
+[![rust](https://img.shields.io/badge/rust-%E2%89%A5%201.88-orange)](https://github.com/fxd0h/binkr/blob/main/Cargo.toml)
 ![platform](https://img.shields.io/badge/macOS-Apple%20Silicon-black?logo=apple)
 ![API](https://img.shields.io/badge/API-Rust%20%7C%20C-informational)
 
@@ -23,9 +25,9 @@ This project is not affiliated with Epic Games or RAD.
 - Subtitles from an SRT file: the text for a time, and the time of the next change.
 - A Metal 4 shader that turns the planes into RGB, for your own render or compute pass.
 
-<img src="docs/assets/architecture.svg" alt="From a file through the reader and one of four modes to planes and sound samples" width="100%">
+<img src="https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/architecture.svg" alt="From a file through the reader and one of four modes to planes and sound samples" width="100%">
 
-[docs/architecture.md](docs/architecture.md) goes through this picture part by part.
+[docs/architecture.md](https://github.com/fxd0h/binkr/blob/main/docs/architecture.md) goes through this picture part by part.
 
 ### Four modes
 
@@ -38,7 +40,7 @@ The mode can change between any two frames, and the pictures are the same in all
 | `Hybrid` | luma, alpha and HDR on the GPU, chroma on the CPU at the same time |
 | `Adaptive` | light frames as `Cpu`; key frames, and packets over 17,000 bytes, as `Metal4` |
 
-<img src="docs/assets/pipeline.svg" alt="Schedule of two frames in flight, and the work of CPU and GPU in each mode" width="100%">
+<img src="https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/pipeline.svg" alt="Schedule of two frames in flight, and the work of CPU and GPU in each mode" width="100%">
 
 Mean times of a frame in ms, over 43 real files (18,284 frames, most of them 1920x1080) on an M5 Pro with nothing else running:
 
@@ -48,7 +50,7 @@ Mean times of a frame in ms, over 43 real files (18,284 frames, most of them 192
 | `Metal4` | 0.44 | 0.55 | 0.28 |
 | `Hybrid` | 0.71 | 0.55 | 0.36 |
 
-<img src="docs/assets/times.svg" alt="The times of the table above as bars" width="100%">
+<img src="https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/times.svg" alt="The times of the table above as bars" width="100%">
 
 - `Metal4` pays when two frames are in flight, or when CPU time matters more than the GPU's. For one small or light frame at a time `Cpu` is better.
 - `Hybrid` costs the most CPU time and is slower than `Metal4` with two frames in flight. It beats `Cpu` only with two frames
@@ -152,7 +154,7 @@ if (binkr_open_file("video.bk2", &cfg, &dec) == BINKR_OK) {
 }
 ```
 
-All functions are in [docs/c-api.md](docs/c-api.md).
+All functions are in [docs/c-api.md](https://github.com/fxd0h/binkr/blob/main/docs/c-api.md).
 
 ### Good to know
 
@@ -174,7 +176,7 @@ All functions are in [docs/c-api.md](docs/c-api.md).
 | part | what it is |
 |---|---|
 | `src/`, `include/` | container, Rust and C API, Metal 4 bridge, colour shader, subtitles |
-| `crates/bink-core` | video decoder; its design is in [DESIGN.md](crates/bink-core/DESIGN.md) |
+| `crates/bink-core` | video decoder; its design is in [DESIGN.md](https://github.com/fxd0h/binkr/blob/main/crates/bink-core/DESIGN.md) |
 | `crates/bink-audio` | sound decoder, with its own cosine transform |
 | `crates/bink-gpu` | the GPU part of the video decoder: reads a packet into records and gives the steps, with the Metal kernels |
 | `crates/gpu-plan` | the border between the format and Metal: kernels, buffers and steps as plain data |
@@ -200,11 +202,11 @@ Claude also joined the parts and wrote the subtitle search, the container checks
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report a file that crashes binkr [privately](SECURITY.md).
+See [CONTRIBUTING.md](https://github.com/fxd0h/binkr/blob/main/CONTRIBUTING.md). Report a file that crashes binkr [privately](https://github.com/fxd0h/binkr/blob/main/SECURITY.md).
 
 ## Licence
 
-GNU General Public License, version 3 only (`GPL-3.0-only`), for all parts. See [LICENSE](LICENSE).
+GNU General Public License, version 3 only (`GPL-3.0-only`), for all parts. See [LICENSE](https://github.com/fxd0h/binkr/blob/main/LICENSE).
 
 Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 

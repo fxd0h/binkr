@@ -6,6 +6,7 @@ name = "binkr-core"
 version = "0.3.0"
 edition = "2024"
 authors = ["fxd0h <weimaraner@gmail.com>"]
+readme = "README.md"
 license = "GPL-3.0-only"
 repository = "https://github.com/fxd0h/binkr"
 description = "Bink 2 video decoder core for Apple Silicon, written from a format description (part of binkr)"
@@ -16,3 +17,7 @@ clock = []
 
 [lib]
 name = "bink_core"
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"
+targets = []

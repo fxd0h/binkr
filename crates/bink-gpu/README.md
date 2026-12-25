@@ -1,4 +1,6 @@
-# bink-gpu
+# binkr-gpu
+
+A part of [binkr](https://crates.io/crates/binkr); programs should use that crate.
 
 The GPU side of the Bink 2 decoder: the CPU reads a packet into records, and this crate answers with a plan of Metal 4 compute steps
 (`gpu-plan`). A bridge carries the plan out; it knows nothing about the format, and this crate knows no Metal object.

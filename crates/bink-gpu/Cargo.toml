@@ -6,6 +6,7 @@ name = "binkr-gpu"
 version = "0.3.0"
 edition = "2021"
 authors = ["fxd0h <weimaraner@gmail.com>"]
+readme = "README.md"
 license = "GPL-3.0-only"
 repository = "https://github.com/fxd0h/binkr"
 description = "Bink 2 video on the GPU of Apple Silicon: reads a packet on the CPU and gives a plan of Metal 4 compute steps (part of binkr)"
@@ -16,3 +17,7 @@ gpu-plan = { package = "binkr-gpu-plan", version = "=0.3.0", path = "../gpu-plan
 
 [lib]
 name = "bink_gpu"
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"
+targets = []
