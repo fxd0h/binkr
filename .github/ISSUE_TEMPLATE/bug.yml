@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
+
+name: Something is wrong
+description: A wrong picture, wrong sound, an error or a crash
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: If a file can crash binkr, please report it privately under the Security tab. Do not attach video files of games.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to see it
+      description: Commands or a few lines of code. Does it happen with a file from `examples/make_file`?
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      multiple: true
+      options: [Cpu, Metal4, Hybrid, Adaptive]
+  - type: input
+    id: version
+    attributes:
+      label: Version of binkr
+      placeholder: 0.2.0, or a commit
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS
+      placeholder: M2 Pro, macOS 26.1
+    validations:
+      required: true
