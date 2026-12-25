@@ -146,6 +146,17 @@ int32_t binkr_acquire_frame(BinkrDecoder* handle, const BinkrTicket* ticket, uin
    Waits for the GPU. Nothing keeps the addresses afterwards. */
 int32_t binkr_copy_frame(BinkrDecoder* handle, const BinkrTicket* ticket, const BinkrOutPlane* planes);
 
+/* Decoding into Metal buffers of the caller, so that textures over them show the pictures without a copy.
+   binkr_picture_layout() gives the least bytes a row and rows of a plane; 0 = this plane is not decoded.
+   binkr_set_pictures() takes count (2 to 8) x 5 id<MTLBuffer> with shared storage, by picture in the order luma, Cr, Cb, alpha, HDR
+   (NULL for planes that are not decoded), and five pitches, each a multiple of 64. The last picture is copied into picture 0. Nobody
+   may read a picture while it is written. binkr_submit_next_frame_to() chooses the picture; the one decoded last is refused.
+   binkr_is_finished() looks without waiting. */
+uint8_t binkr_picture_layout(BinkrDecoder* handle, uint32_t plane, size_t* out_columns, size_t* out_rows);
+int32_t binkr_set_pictures(BinkrDecoder* handle, void* const* buffers, size_t count, const size_t* pitches);
+int32_t binkr_submit_next_frame_to(BinkrDecoder* handle, size_t picture, BinkrTicket* out_ticket);
+uint8_t binkr_is_finished(BinkrDecoder* handle, const BinkrTicket* ticket);
+
 /* Key frames, without decoding. UINT32_MAX = none. Of two at the same distance the earlier one is the nearest. */
 uint8_t  binkr_is_key_frame(BinkrDecoder* handle, uint32_t frame_index);
 uint32_t binkr_key_frame_before(BinkrDecoder* handle, uint32_t frame_index);

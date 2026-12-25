@@ -61,6 +61,17 @@ int32_t binkr_copy_frame(BinkrDecoder* handle, const BinkrTicket* ticket, const 
 
 `planes` are five: luma, Cr, Cb, alpha, HDR; `data = NULL` leaves one out. Each gets the whole drawn size (`buf_width` x `buf_height`, chroma half of both), with the pitch you say. The decoder predicts from pictures of its own, so your memory can change with every frame and can be freed when the call returns. A plane that is too small gives `BINKR_ERR_INVALID_ARG`, and nothing is written.
 
+### Metal buffers of the caller
+
+```c
+uint8_t binkr_picture_layout(BinkrDecoder* handle, uint32_t plane, size_t* out_columns, size_t* out_rows);
+int32_t binkr_set_pictures(BinkrDecoder* handle, void* const* buffers, size_t count, const size_t* pitches);
+int32_t binkr_submit_next_frame_to(BinkrDecoder* handle, size_t picture, BinkrTicket* out_ticket);
+uint8_t binkr_is_finished(BinkrDecoder* handle, const BinkrTicket* ticket);
+```
+
+For a renderer that samples the pictures: make 2 to 8 pictures of shared `MTLBuffer`s, put linear textures over them, and give the buffers to `binkr_set_pictures`. The decoder then writes there in every mode, and nothing is copied. Each frame goes into the picture you name. It must not be the one decoded last, and the GPU must be done with reading it. In the GPU modes a queue of yours waits for `shared_event` and `fence_value` of the frame.
+
 ### Key frames and colour
 
 ```c

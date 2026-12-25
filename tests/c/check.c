@@ -47,10 +47,17 @@ static int check_library(const char* path) {
     NEED(binkr_get_colour_factors(a, &colour) == BINKR_OK && colour.add[3] == 1 && colour.luma[0] > 1.16f);
     NEED(binkr_is_key_frame(a, 4) == 1 && binkr_is_key_frame(a, 5) == 0);
     NEED(binkr_key_frame_before(a, 7) == 4 && binkr_nearest_key_frame(a, 7) == 8 && binkr_nearest_key_frame(a, 2) == 0);
+    size_t columns = 0, rows = 0, pitches[5] = { 0 };
+    void* no_buffers[10] = { NULL };
+    NEED(binkr_picture_layout(a, 0, &columns, &rows) == 1 && columns == info.buf_width && rows >= info.buf_height);
+    NEED(binkr_picture_layout(a, 4, &columns, &rows) == 0 && binkr_picture_layout(a, 9, &columns, &rows) == 0);
+    NEED(binkr_set_pictures(a, no_buffers, 2, pitches) == BINKR_ERR_INVALID_ARG);
     for (uint32_t i = 0; i < info.frame_count; i++) {
         BinkrTicket ticket;
         BinkrFrame frame;
-        NEED(binkr_submit_next_frame(a, &ticket) == BINKR_OK && binkr_decode_next_frame(b, &frame) == BINKR_OK);
+        NEED(binkr_submit_next_frame_to(a, 1 - i % 2, &ticket) == BINKR_OK && binkr_decode_next_frame(b, &frame) == BINKR_OK);
+        NEED(ticket.fb_slot == 1 - i % 2 && binkr_is_finished(a, &ticket) == 1);
+        NEED(binkr_submit_next_frame_to(a, ticket.fb_slot, &ticket) == BINKR_ERR_INVALID_ARG);
         const BinkrPlane* want[5] = { &frame.y, &frame.cr, &frame.cb, &frame.alpha, &frame.hdr };
         BinkrOutPlane mine[5] = { { 0 } };
         for (int p = 0; p < 4; p++) {

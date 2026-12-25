@@ -1,5 +1,10 @@
 # Changes
 
+## 0.4.0
+
+`set_pictures` decodes into 2 to 8 pictures in Metal buffers of the caller, in every mode, so that textures over them need no copy.
+`submit_next_frame_to` chooses the picture, `picture_layout` tells the size a plane needs, and `is_finished` looks at a picture without waiting.
+
 ## 0.3.1
 
 Only the pages of the four parts: banner, what each part is for, and the way to `binkr`.

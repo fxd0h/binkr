@@ -296,7 +296,11 @@ pub unsafe extern "C" fn binkr_submit_next_frame(handle: BinkrHandle, out_ticket
     if handle.is_null() || out_ticket.is_null() {
         return BINKR_ERR_INVALID_ARG;
     }
-    match (*handle).submit_next_frame() {
+    give_ticket((*handle).submit_next_frame(), out_ticket)
+}
+
+unsafe fn give_ticket(ticket: Result<FrameTicket, BinkrError>, out_ticket: *mut BinkrTicket) -> i32 {
+    match ticket {
         Ok(t) => {
             *out_ticket = BinkrTicket {
                 fb_slot: t.fb_slot,
@@ -408,6 +412,42 @@ pub unsafe extern "C" fn binkr_restart_sound(handle: BinkrHandle) {
     if !handle.is_null() {
         (*handle).restart_sound();
     }
+}
+
+/// 0 if the plane is not decoded.
+#[no_mangle]
+pub unsafe extern "C" fn binkr_picture_layout(handle: BinkrHandle, plane: u32, out_columns: *mut usize, out_rows: *mut usize) -> u8 {
+    if handle.is_null() || out_columns.is_null() || out_rows.is_null() {
+        return 0;
+    }
+    let Some((columns, rows)) = (*handle).picture_layout(plane as usize) else { return 0 };
+    (*out_columns, *out_rows) = (columns, rows);
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_set_pictures(handle: BinkrHandle, buffers: *const *mut c_void, count: usize, pitches: *const usize) -> i32 {
+    if handle.is_null() || buffers.is_null() || pitches.is_null() || count > 8 {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    let pictures = core::slice::from_raw_parts(buffers.cast::<[*mut c_void; MAX_PLANES]>(), count);
+    match (*handle).set_pictures(pictures, *pitches.cast()) {
+        Ok(()) => BINKR_OK,
+        Err(e) => err_code(e),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_submit_next_frame_to(handle: BinkrHandle, picture: usize, out_ticket: *mut BinkrTicket) -> i32 {
+    if handle.is_null() || out_ticket.is_null() {
+        return BINKR_ERR_INVALID_ARG;
+    }
+    give_ticket((*handle).submit_next_frame_to(picture), out_ticket)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn binkr_is_finished(handle: BinkrHandle, ticket: *const BinkrTicket) -> u8 {
+    (!handle.is_null() && !ticket.is_null() && (*handle).is_finished(&rust_ticket(&*ticket))) as u8
 }
 
 #[no_mangle]

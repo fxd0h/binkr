@@ -291,3 +291,84 @@ fn times_of_the_gpu() {
     assert!(gpu > 10_000 && gpu < 60_000_000_000, "{gpu} ns");
     binkr::count_times(false);
 }
+
+/// Buffers as a renderer would make them, with a pitch of its own.
+fn buffers(d: &Decoder, state: &Metal4VideoState, count: usize, spare: usize) -> (Vec<[Option<binkr::metal4::SharedBuffer>; 5]>, [usize; 5]) {
+    let layout: [_; 5] = std::array::from_fn(|p| d.picture_layout(p));
+    let pitch = layout.map(|l| l.map_or(0, |l| l.0.next_multiple_of(64) + spare));
+    let make = || std::array::from_fn(|p| layout[p].map(|l| state.buffer(pitch[p] * l.1).unwrap()));
+    ((0..count).map(|_| make()).collect(), pitch)
+}
+fn raw(all: &[[Option<binkr::metal4::SharedBuffer>; 5]]) -> Vec<[*mut std::ffi::c_void; 5]> {
+    all.iter().map(|s| s.each_ref().map(|b| b.as_ref().map_or(std::ptr::null_mut(), |b| b.obj.as_ptr()))).collect()
+}
+
+#[test]
+fn pictures_in_buffers_of_the_caller() {
+    if no_metal() {
+        return;
+    }
+    let state = Metal4VideoState::new().unwrap();
+    for mode in [BackendMode::Cpu, BackendMode::Metal4, BackendMode::Hybrid, BackendMode::Adaptive] {
+        for (count, spare) in [(2, 0), (3, 64), (4, 256)] {
+            let c = clip(Wish { frames: 14, seed: count as u64, ..TWO });
+            let mut d = open(&c, mode);
+            // From the middle of the file on, and once more later with others: the pictures go on.
+            c.check(&d.decode_next_frame().unwrap(), 0);
+            c.check(&d.decode_next_frame().unwrap(), 1);
+            let (mut mine, pitch) = buffers(&d, &state, count, spare);
+            unsafe { d.set_pictures(&raw(&mine), pitch) }.unwrap();
+            assert_eq!(d.picture_count(), count);
+            let mut last = 0;
+            for i in 2..c.wish.frames {
+                if i == 7 {
+                    let (others, pitch) = buffers(&d, &state, count, spare + 128);
+                    unsafe { d.set_pictures(&raw(&others), pitch) }.unwrap();
+                    (mine, last) = (others, 0);
+                }
+                let to = (last + 1 + i % (count - 1)) % count;
+                assert!(matches!(d.submit_next_frame_to(last), Err(binkr::BinkrError::BadPlane)));
+                assert!(matches!(d.submit_next_frame_to(count), Err(binkr::BinkrError::BadPlane)));
+                let ticket = d.submit_next_frame_to(to).unwrap();
+                assert_eq!(ticket.fb_slot, to);
+                c.check(&d.acquire_frame(ticket, true).unwrap(), i);
+                assert!(d.is_finished(&ticket));
+                assert_eq!(d.acquire_frame(ticket, true).unwrap().y.data.as_ptr(), mine[to][0].as_ref().unwrap().ptr.cast_const(), "really there");
+                last = to;
+            }
+            // Another mode, in the same buffers.
+            d.seek_frame(0).unwrap();
+            for (i, m) in [BackendMode::Metal4, BackendMode::Cpu, BackendMode::Hybrid].into_iter().enumerate() {
+                d.set_backend(m).unwrap();
+                c.check(&d.decode_next_frame().unwrap(), i);
+            }
+            assert_eq!(d.picture_count(), count);
+        }
+    }
+}
+
+#[test]
+fn buffers_that_do_not_fit() {
+    if no_metal() {
+        return;
+    }
+    let state = Metal4VideoState::new().unwrap();
+    let c = clip(TWO);
+    let mut d = open(&c, BackendMode::Metal4);
+    let (mine, pitch) = buffers(&d, &state, 3, 0);
+    let good = raw(&mine);
+    let mut try_with = |pictures: &[[*mut std::ffi::c_void; 5]], pitch| matches!(unsafe { d.set_pictures(pictures, pitch) }, Err(binkr::BinkrError::BadPlane));
+    assert!(try_with(&good[..1], pitch) && try_with(&[good[0]; 9], pitch));
+    let mut one_missing = good.clone();
+    one_missing[2][3] = std::ptr::null_mut();
+    assert!(try_with(&one_missing, pitch));
+    for p in 0..5 {
+        for wrong in [pitch[p] + 64, pitch[p] + 1, pitch[p].saturating_sub(64)] {
+            let mut other = pitch;
+            other[p] = wrong;
+            assert!(try_with(&good, other), "plane {p} pitch {wrong}");
+        }
+    }
+    // Nothing has changed.
+    c.check_all(&mut d);
+}
