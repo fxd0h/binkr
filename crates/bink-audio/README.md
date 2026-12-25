@@ -1,9 +1,18 @@
-# binkr-audio (library name `packet_audio`)
+![binkr: scattered blocks of data become a clear film frame, with its sound wave below](https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/banner.webp)
 
-A part of [binkr](https://crates.io/crates/binkr); programs should use that crate.
+# binkr-audio
 
-Decoder for Bink Audio packets (cosine transform, second coefficient revision) for Apple Silicon.
-Rust and NEON, no dependencies. One packet in, interleaved 16-bit samples out.
+[![crates.io](https://img.shields.io/crates/v/binkr-audio)](https://crates.io/crates/binkr-audio)
+[![docs.rs](https://img.shields.io/docsrs/binkr-audio)](https://docs.rs/binkr-audio)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](https://github.com/fxd0h/binkr/blob/main/LICENSE)
+![platform](https://img.shields.io/badge/macOS-Apple%20Silicon-black?logo=apple)
+
+Decoder for Bink Audio packets (cosine transform, second coefficient revision): one packet in, interleaved 16-bit samples out. NEON, no dependencies.
+
+**To play Bink files, use [binkr](https://crates.io/crates/binkr)**: it puts all parts together and has the stable interface, in Rust and C. This crate is one of its
+parts, for people who need only that part. Its interface may change with every version. In code its name is `packet_audio`.
+
+## Use
 
 ```rust
 let mut decoder = Decoder::open(48_000, 2, Revision::Second)?;
@@ -19,9 +28,6 @@ fade, the rest is as in unbroken playing. To have every sample equal, decode the
 first and throw its sound away. Without `reset` the old place fades into the new one. This is this
 crate's own definition: what the format's player does at a jump is not known.
 
-## Licence
-
-GPL-3.0-only, as the rest of binkr.
 
 ## What it was written from
 
@@ -63,6 +69,22 @@ Exit code: 0 all packets whole, 1 some damaged, 2 not decoded. FILE is a contain
     time-audio [PACKET-FILE-TO-WRITE]
 
 times the decoder against the plain one, and the transform against Accelerate's.
+
+## The family
+
+| crate | what it does |
+|---|---|
+| [binkr](https://crates.io/crates/binkr) | the whole: files, picture, sound, four modes, Rust and C |
+| [binkr-core](https://crates.io/crates/binkr-core) | video on the CPU |
+| [binkr-gpu](https://crates.io/crates/binkr-gpu) | video on the GPU |
+| [binkr-gpu-plan](https://crates.io/crates/binkr-gpu-plan) | the steps for the GPU as plain data |
+| [binkr-audio](https://crates.io/crates/binkr-audio) | sound |
+
+![From a file through the reader and one of four modes to planes and sound samples](https://raw.githubusercontent.com/fxd0h/binkr/main/docs/assets/architecture.svg)
+
+## Licence
+
+GNU General Public License, version 3 only (`GPL-3.0-only`). Copyright (C) 2026 fxd0h <weimaraner@gmail.com>
 
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 fxd0h <weimaraner@gmail.com> -->
