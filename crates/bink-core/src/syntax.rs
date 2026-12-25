@@ -234,23 +234,20 @@ pub fn pattern4(b: &mut Bits, before: Pattern) -> Pattern {
 }
 
 const DC_BITS: u32 = 10;
-/// Up to four DC sizes that are whole in the next DC_BITS bits. Bits 0 to 31: the signed sizes, a byte each. Bits 32 to 39: how many; 0 = the
-/// first is longer. Bits 40 to 47: their length together. Bits 48 up: a mark at the last bit of each.
-static DC_SIZES: [u64; 1 << DC_BITS] = {
-    let mut t = [0; 1 << DC_BITS];
+/// The next two DC sizes, when both are whole in DC_BITS bits, as all pairs of sizes up to 3 are: length (0 = one is longer), first, second.
+///
+/// Two at a time gives a fixed number of steps for a plane. More at once would be fewer steps, but their number would be a guess.
+static DC_PAIRS: [(u8, [i8; 2]); 1 << DC_BITS] = {
+    let mut t = [(0, [0; 2]); 1 << DC_BITS];
     let mut i = 0;
     while i < t.len() {
-        let (mut at, mut n, mut e) = (0, 0, 0u64);
-        while n < 4 {
-            let (len, size) = dc_size(i as u64 >> at);
-            if at + len > DC_BITS {
-                break;
+        let (one, first) = dc_size(i as u64);
+        if one < DC_BITS {
+            let (two, second) = dc_size(i as u64 >> one);
+            if one + two <= DC_BITS {
+                t[i] = ((one + two) as u8, [first as i8, second as i8]);
             }
-            at += len;
-            e |= (size as i8 as u8 as u64) << (8 * n) | 1 << (47 + at);
-            n += 1;
         }
-        t[i] = e | (n as u64) << 32 | (at as u64) << 40;
         i += 1;
     }
     t
@@ -290,30 +287,21 @@ pub fn dc_differences<const N: usize>(bits: &mut Bits, q: i8, out: &mut [i32; 16
     b.fill();
     let sent = b.flag();
     if sent {
-        let mut sizes = [0i16; 16 + 4];
-        let mut i = 0;
-        while i < N * N {
+        let mut sizes = [0i16; 16];
+        for pair in sizes[..N * N].as_chunks_mut::<2>().0 {
             b.fill();
-            let e = DC_SIZES[b.acc as usize & ((1 << DC_BITS) - 1)];
-            let n = (e >> 32 & 0xff) as usize;
-            if n == 0 {
-                let (len, size) = dc_size(b.acc);
-                b.drop(len);
-                sizes[i & 15] = size as i16;
-                i += 1;
-                continue;
-            }
-            // SAFETY: four values at i < 16 of twenty.
-            unsafe { vst1_s16(sizes.as_mut_ptr().add(i & 15), vget_low_s16(vmovl_s8(vcreate_s8(e & 0xffff_ffff)))) };
-            if n <= N * N - i {
-                b.drop((e >> 40 & 0xff) as u32);
+            let (len, two) = DC_PAIRS[b.acc as usize & ((1 << DC_BITS) - 1)];
+            if len != 0 {
+                *pair = two.map(i16::from);
+                b.drop(u32::from(len));
             } else {
-                // Some of them belong to what follows.
-                let mut ends = e >> 48;
-                (i + 1..N * N).for_each(|_| ends &= ends - 1);
-                b.drop(ends.trailing_zeros() + 1);
+                // Each has at most 22 bits.
+                for v in pair {
+                    let (len, size) = dc_size(b.acc);
+                    b.drop(len);
+                    *v = size as i16;
+                }
             }
-            i += n;
         }
         let scale = DC_SCALE[usize::from(q.max(8) as u8) % 37];
         for i in (0..N * N).step_by(4) {

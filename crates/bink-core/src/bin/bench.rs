@@ -26,6 +26,7 @@ fn main() {
     let data = std::fs::read(&a[0]).expect("the file");
     let f = container::File::new(&data).expect("a Bink 2 file");
     let mut d = Decoder::new(f.setup).expect("a supported file");
+    d.set_threads(a.get(2).map_or(1, |v| v.parse().expect("threads")));
     let l = d.layout().clone();
     let mut two = [(); 2].map(|_| Picture::new(&l, &f.setup));
     let mut held = [None; 2];
@@ -64,8 +65,8 @@ fn main() {
     let n = f.len() as f64;
     let each = |v: u64| v as f64 / n / passes as f64;
     println!(
-        "{} {}x{} frames={} passes={passes} best_ms={:.3} median_ms={:.3} instructions_k={:.0} cycles_k={:.0}",
-        a[0].rsplit('/').next().unwrap(), f.setup.width, f.setup.height, f.len(), best.iter().sum::<u128>() as f64 / 1e6 / n, whole[passes / 2] as f64 / 1e6 / n, each(used[1]) / 1e3, each(used[2]) / 1e3
+        "{} {}x{} frames={} passes={passes} best_ms={:.3} median_ms={:.3} cpu_ms={:.3} instructions_k={:.0} cycles_k={:.0}",
+        a[0].rsplit('/').next().unwrap(), f.setup.width, f.setup.height, f.len(), best.iter().sum::<u128>() as f64 / 1e6 / n, whole[passes / 2] as f64 / 1e6 / n, each(used[0]) * 125.0 / 3.0 / 1e6, each(used[1]) / 1e3, each(used[2]) / 1e3
     );
     #[cfg(feature = "clock")]
     unsafe {

@@ -57,6 +57,7 @@ fn damaged_packets() {
         let mut r = Random(seed << 32);
         let s = Setup { width: 32 * (1 + r.below(6) as usize), height: 17 + r.below(250) as usize, revision: b'n', flags: r.below(4), alpha: r.often(300), hdr: r.often(200) };
         let mut d = Decoder::new(s).unwrap();
+        d.set_threads([1, 1, 4][seed as usize % 3]);
         let l = d.layout().clone();
         let mut two = [(); 2].map(|_| Buffers::new(&l, &s, seed % 2 == 0));
         let mut held = [None; 2];
@@ -99,4 +100,24 @@ fn damaged_packets() {
         }
     }
     println!("damaged packets: {errors} refused, {wrong} decoded to some picture");
+}
+
+/// A slope at the last block of a plane whose words end there, and at the first: other users of the kernel have such planes.
+#[test]
+fn slope_words() {
+    for at_end in [true, false] {
+        let (cols, rows) = (6usize, 5usize);
+        let mut words = Fenced::new(2 * cols * rows, at_end);
+        let mut to = Fenced::new(64, at_end);
+        for (x, y) in [(1, 1), (cols - 2, rows - 2)] {
+            // SAFETY: a page is aligned, and the length is even.
+            unsafe {
+                let w = words.get().as_mut_ptr().cast::<u16>();
+                assert!(w.is_aligned());
+                (0..cols * rows).for_each(|i| w.add(i).write(smooth::FLAT | 800));
+                smooth::slope(w.add(y * cols + x), cols as isize, 100, to.get().as_mut_ptr(), 8);
+            }
+            assert!(to.get().iter().all(|&v| v == 100));
+        }
+    }
 }

@@ -29,6 +29,8 @@ fn random_streams() {
         let mut r = Random(seed << 32);
         let s = setup(&mut r, seed);
         let mut d = Decoder::new(s).unwrap();
+        // Every other stream on threads.
+        d.set_threads([1, 3, 1, 8][seed as usize % 4]);
         let l = d.layout().clone();
         let mut fast = [(); 3].map(|_| Picture::new(&l, &s));
         let mut held = [None; 3];

@@ -11,6 +11,7 @@ pub mod lanes;
 pub mod maker;
 pub mod motion;
 pub mod plain;
+mod pool;
 pub mod smooth;
 pub mod syntax;
 pub mod tables;

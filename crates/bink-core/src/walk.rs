@@ -7,6 +7,7 @@ use crate::bits::{Bits, Tail};
 use crate::clock;
 use crate::lanes::Lanes;
 use crate::motion::{self, Around};
+use crate::pool::Pool;
 use crate::smooth::{self, ALL, FLAT, INTRA};
 use crate::syntax::{self, FrameFlags, KINDS_AT_ROW_START, Kind, Pattern, Reading, Vector};
 use crate::transform;
@@ -57,7 +58,9 @@ pub struct Decoder {
     oldest: u32,
     /// The alpha plane is this constant since this picture.
     constant: Option<(u8, u32)>,
-    tail: Box<Tail>,
+    /// Where a slice goes on when its string comes near the end of the packet; one each.
+    tails: Vec<Tail>,
+    pool: Option<Pool>,
 }
 
 /// One plane of the frame in work. Pointers are to the first sample or block.
@@ -80,6 +83,8 @@ struct Plane {
     /// Block rows that are drawn.
     drawn: usize,
 }
+// SAFETY: samples and words are shared between slices as `Table` says.
+unsafe impl Sync for Plane {}
 impl Plane {
     #[inline(always)]
     fn at(&self, x: usize, y: usize) -> *mut u8 {
@@ -88,6 +93,48 @@ impl Plane {
     #[inline(always)]
     fn word(&self, x: usize, y: usize) -> *mut u16 {
         self.words.wrapping_offset(y as isize * self.row + x as isize)
+    }
+}
+
+/// Numbers that the slices share. Each slice writes only those of its own rows, and reads others only of rows above in its own slice, so
+/// threads never meet; what goes over the border of two slices is done after them.
+struct Table<T> {
+    first: *mut T,
+    len: usize,
+}
+// SAFETY: see above.
+unsafe impl<T: Send> Sync for Table<T> {}
+impl<T: Copy> Table<T> {
+    fn new(v: &mut [T]) -> Table<T> {
+        Table { first: v.as_mut_ptr(), len: v.len() }
+    }
+    #[inline(always)]
+    fn put(&self, i: usize, v: T) {
+        assert!(i < self.len);
+        // SAFETY: inside; nobody else has this one now.
+        unsafe { self.first.add(i).write(v) }
+    }
+    /// The one entry, to be changed.
+    ///
+    /// # Safety
+    /// Only one caller at a time for each `i`.
+    #[allow(clippy::mut_from_ref)]
+    unsafe fn own(&self, i: usize) -> &mut T {
+        assert!(i < self.len);
+        unsafe { &mut *self.first.add(i) }
+    }
+    #[inline(always)]
+    fn as_ptr(&self) -> *const T {
+        self.first
+    }
+}
+impl<T> std::ops::Index<usize> for Table<T> {
+    type Output = T;
+    #[inline(always)]
+    fn index(&self, i: usize) -> &T {
+        assert!(i < self.len);
+        // SAFETY: inside; nobody writes this one now.
+        unsafe { &*self.first.add(i) }
     }
 }
 
@@ -104,15 +151,21 @@ struct Frame<'a> {
     cols: usize,
     rows: usize,
     size: (i32, i32),
-    kinds: &'a mut [Kind],
-    vectors: &'a mut [Vector],
-    quantisers: &'a mut [[i8; 2]],
-    changed: &'a mut [u32],
-    left_edges: &'a mut [u64],
-    top_edges: &'a mut [u64],
-    intra: &'a mut [u64],
-    intra_rows: &'a mut [bool],
+    kinds: Table<Kind>,
+    vectors: Table<Vector>,
+    quantisers: Table<[i8; 2]>,
+    changed: Table<u32>,
+    left_edges: Table<u64>,
+    top_edges: Table<u64>,
+    intra: Table<u64>,
+    intra_rows: Table<bool>,
     marked: &'a [Vec<bool>; 2],
+    /// `marked` can hold a true.
+    lists: bool,
+    /// Slices are decoded on several threads: nothing may be touched across their borders before `finish_borders`.
+    apart: bool,
+    /// First macroblock row and number of rows of each slice.
+    starts: &'a [(usize, usize)],
 }
 
 impl Decoder {
@@ -141,10 +194,19 @@ impl Decoder {
             serial: 0,
             oldest: 1,
             constant: None,
-            tail: Box::new([0; _]),
+            tails: vec![[0; _]; layout.slices.len()],
+            pool: None,
             setup,
             layout,
         })
+    }
+    /// Decodes the slices of a frame side by side on up to `threads` threads, this one included; 1 is the start value. The picture comes sooner;
+    /// the work gets a little more, not less.
+    pub fn set_threads(&mut self, threads: usize) {
+        let helpers = threads.min(self.layout.slices.len()).saturating_sub(1);
+        if self.pool.as_ref().map_or(0, Pool::helpers) != helpers {
+            self.pool = (helpers > 0).then(|| Pool::new(helpers));
+        }
     }
     pub fn layout(&self) -> &Layout {
         &self.layout
@@ -214,10 +276,11 @@ impl Decoder {
             }
         }
 
-        let mut bits: Option<Bits> = None;
         self.marked.iter_mut().for_each(|m| m.fill(false));
+        // The lists stand before the first slice's macroblocks, which begin at any bit after them.
+        let mut lists_end = 0;
         if flags.edge_lists() {
-            let mut b = Bits::new(slices[0], &mut self.tail);
+            let mut b = Bits::new(slices[0], &mut self.tails[0]);
             b.room()?;
             if flags.horizontal_edges() {
                 syntax::edge_list(&mut b, &mut self.marked[1][1..l.drawn_height / 8]);
@@ -226,12 +289,11 @@ impl Decoder {
             if flags.vertical_edges() {
                 syntax::edge_list(&mut b, &mut self.marked[0][1..l.drawn_width / 8]);
             }
-            bits = Some(b);
-        } else {
-            bits.get_or_insert_with(|| Bits::new(slices[0], &mut self.tail));
+            lists_end = b.used();
         }
 
-        let mut f = Frame {
+        let pool = self.pool.as_ref().filter(|_| l.slices.iter().filter(|s| s.1 > 0).count() > 1);
+        let f = Frame {
             planes,
             count,
             resting: constant.map(|_| all[3]),
@@ -242,40 +304,61 @@ impl Decoder {
             cols: l.mb_cols,
             rows: l.mb_rows,
             size: (l.drawn_width as i32, l.drawn_height as i32),
-            kinds: &mut self.kinds,
-            vectors: &mut self.vectors,
-            quantisers: &mut self.quantisers,
-            changed: &mut self.changed,
-            left_edges: &mut self.left_edges,
-            top_edges: &mut self.top_edges,
-            intra: &mut self.intra,
-            intra_rows: &mut self.intra_rows,
+            kinds: Table::new(&mut self.kinds),
+            vectors: Table::new(&mut self.vectors),
+            quantisers: Table::new(&mut self.quantisers),
+            changed: Table::new(&mut self.changed),
+            left_edges: Table::new(&mut self.left_edges),
+            top_edges: Table::new(&mut self.top_edges),
+            intra: Table::new(&mut self.intra),
+            intra_rows: Table::new(&mut self.intra_rows),
             marked: &self.marked,
+            lists: flags.edge_lists(),
+            apart: pool.is_some(),
+            starts: &l.slices,
         };
-        let mut b = bits.take().unwrap();
-        let mut result = Ok(());
-        for (k, &(first, rows)) in l.slices.iter().enumerate().filter(|(_, s)| s.1 > 0) {
-            if k > 0 {
-                b = b.restart(slices[k]);
+        let tails = Table::new(&mut self.tails[..]);
+        let slice = |k: usize| -> Result<(), Error> {
+            let (first, rows) = l.slices[k];
+            if rows == 0 {
+                return Ok(());
+            }
+            // SAFETY: one tail for each slice.
+            let mut b = Bits::new(slices[k], unsafe { tails.own(k) });
+            if k == 0 && lists_end > 0 {
+                b.skip(lists_end)?;
             }
             clock::lap(0);
-            result = (first..first + rows).try_for_each(|r| {
+            for r in first..first + rows {
                 // SAFETY: plane sizes were checked above; all positions below come from the grid or from limited vectors.
                 unsafe {
-                    if key {
-                        f.row::<true>(&mut b, r, r == first)?
-                    } else {
-                        f.row::<false>(&mut b, r, r == first)?
-                    }
-                    f.finish(r);
+                    if key { f.row::<true>(&mut b, r, r == first)? } else { f.row::<false>(&mut b, r, r == first)? }
+                    f.finish(r, r == first);
                 }
-                Ok(())
-            });
-            result = result.and_then(|()| b.room());
-            if result.is_err() {
-                break;
             }
-        }
+            b.room()
+        };
+        let result = match pool {
+            None => (0..l.slices.len()).try_for_each(slice),
+            Some(pool) => {
+                let error = std::sync::Mutex::new(None);
+                pool.run(l.slices.len(), &|k| {
+                    if let Err(e) = slice(k) {
+                        // The first slice with an error counts, whichever thread is first.
+                        let mut error = error.lock().unwrap();
+                        if error.is_none_or(|(other, _)| k < other) {
+                            *error = Some((k, e));
+                        }
+                    }
+                });
+                let error = error.into_inner().unwrap();
+                if error.is_none() {
+                    // SAFETY: as above; the threads are done.
+                    unsafe { f.finish_borders() };
+                }
+                error.map_or(Ok(()), |e| Err(e.1))
+            }
+        };
         if let Err(e) = result {
             self.oldest = serial + 1;
             self.constant = None;
@@ -296,7 +379,7 @@ impl Frame<'_> {
         (y + 1) * (2 * self.cols + 8) + 4 + x
     }
 
-    unsafe fn row<const KEY: bool>(&mut self, b: &mut Bits, r: usize, first: bool) -> Result<(), Error> {
+    unsafe fn row<const KEY: bool>(&self, b: &mut Bits, r: usize, first: bool) -> Result<(), Error> {
         let mut list = KINDS_AT_ROW_START;
         // The last pattern sent in this row: intra, residual; by plane (02, 2.2).
         let mut seen = [[Pattern::default(); 5]; 2];
@@ -333,14 +416,14 @@ impl Frame<'_> {
             unsafe { self.set_kind(r, m, kind) };
             if kind == Kind::Intra {
                 any_intra = true;
-                self.changed[here] = self.serial;
+                self.changed.put(here, self.serial);
                 if !KEY {
                     unsafe { self.copy_still(r, &mut still) };
                     let v = motion::vectors(&self.around(r, m, first), false, &[Vector::default(); 4]);
                     self.set_vectors(r, m, &v);
                 }
                 q[0] = syntax::quantiser(b, q[0])?;
-                self.quantisers[here] = q;
+                self.quantisers.put(here, q);
                 clock::lap(clock::HEADS);
                 for i in 0..self.count {
                     unsafe { self.intra_plane::<KEY>(b, i, r, m, first, q[0], &mut seen[0][i])? };
@@ -358,7 +441,7 @@ impl Frame<'_> {
                 if !residual && v == [Vector::default(); 4] {
                     unsafe { self.add_still(r, m, &mut still) };
                 } else {
-                    self.changed[here] = self.serial;
+                    self.changed.put(here, self.serial);
                     clock::lap(clock::HEADS);
                     unsafe { self.predict(r, m, &v) };
                 }
@@ -378,23 +461,23 @@ impl Frame<'_> {
                         unsafe { self.residual_plane(b, i, r, m, q[1], &mut seen[1][i])? };
                     }
                 }
-                self.quantisers[here] = q;
+                self.quantisers.put(here, q);
             }
             m += 1;
         }
         clock::lap(clock::HEADS);
-        self.intra_rows[r] = any_intra;
+        self.intra_rows.put(r, any_intra);
         if !KEY {
             unsafe { self.copy_still(r, &mut still) };
-            unsafe { self.motion_edges(r, any_intra) };
+            unsafe { self.motion_edges(r, any_intra, 2 * r + usize::from(first && self.apart)) };
             clock::lap(clock::EDGES);
         }
         Ok(())
     }
 
     #[inline(always)]
-    unsafe fn skip(&mut self, r: usize, m: usize, first: bool, still: &mut (usize, usize)) {
-        self.quantisers[r * self.cols + m] = self.predicted_quantisers(r, m, first);
+    unsafe fn skip(&self, r: usize, m: usize, first: bool, still: &mut (usize, usize)) {
+        self.quantisers.put(r * self.cols + m, self.predicted_quantisers(r, m, first));
         self.set_vectors(r, m, &[Vector::default(); 4]);
         unsafe {
             self.set_kind(r, m, Kind::Skip);
@@ -404,7 +487,7 @@ impl Frame<'_> {
     /// The macroblock equals the one before. It is copied later in one run with its neighbours, or not at all when the target already
     /// holds the same samples.
     #[inline(always)]
-    unsafe fn add_still(&mut self, r: usize, m: usize, still: &mut (usize, usize)) {
+    unsafe fn add_still(&self, r: usize, m: usize, still: &mut (usize, usize)) {
         if self.held.is_some_and(|s| self.changed[r * self.cols + m] <= s) {
             clock::add(5, 1);
             return;
@@ -454,8 +537,9 @@ impl Frame<'_> {
     }
     /// Keeps the kind, and takes back the words of an intra block that was here.
     #[inline(always)]
-    unsafe fn set_kind(&mut self, r: usize, m: usize, kind: Kind) {
-        let old = std::mem::replace(&mut self.kinds[r * self.cols + m], kind);
+    unsafe fn set_kind(&self, r: usize, m: usize, kind: Kind) {
+        let old = self.kinds[r * self.cols + m];
+        self.kinds.put(r * self.cols + m, kind);
         if old == Kind::Intra && kind != Kind::Intra {
             for p in self.planes().chain(&self.resting) {
                 for y in 0..p.n {
@@ -465,20 +549,16 @@ impl Frame<'_> {
         }
     }
     #[inline(always)]
-    fn set_vectors(&mut self, r: usize, m: usize, v: &[Vector; 4]) {
+    fn set_vectors(&self, r: usize, m: usize, v: &[Vector; 4]) {
         let (a, b) = (self.quarter(2 * m, 2 * r), self.quarter(2 * m, 2 * r + 1));
-        assert!(a < b && b + 2 <= self.vectors.len());
-        // One check, two stores of a pair.
-        self.vectors[a..a + 2].copy_from_slice(&v[..2]);
-        self.vectors[b..b + 2].copy_from_slice(&v[2..]);
+        (self.vectors.put(a, v[0]), self.vectors.put(a + 1, v[1]));
+        (self.vectors.put(b, v[2]), self.vectors.put(b + 1, v[3]));
     }
     #[inline(always)]
     fn around(&self, r: usize, m: usize, first: bool) -> Around {
         let of = |r: usize, m: usize| {
             let (a, b) = (self.quarter(2 * m, 2 * r), self.quarter(2 * m, 2 * r + 1));
-            let row = |i: usize| -> &[Vector; 2] { self.vectors[i..i + 2].try_into().unwrap() };
-            let (a, b) = (row(a), row(b));
-            [a[0], a[1], b[0], b[1]]
+            [self.vectors[a], self.vectors[a + 1], self.vectors[b], self.vectors[b + 1]]
         };
         Around {
             above: (!first).then(|| of(r - 1, m)),
@@ -648,13 +728,12 @@ impl Frame<'_> {
         let mut coded = seen.coded;
         if wide || !(self.flags.vertical_edges() || self.flags.horizontal_edges()) {
             if sent {
-                // Two neighbours at once; a coded block adds its own later.
+                // Two neighbours at once; a coded block adds its own later. When one difference is there most blocks have a value, so a pair
+                // of zeros is added like any other.
                 for i in (0..N * N).step_by(2) {
-                    let v = [i, i + 1].map(|i| if coded >> i & 1 == 1 { 0 } else { flat(i) });
-                    if v != [0, 0] {
-                        unsafe { transform::add_flat_pair(v, to(i), p.pitch) };
-                        clock::add(16, 1);
-                    }
+                    let keep = |i: usize| i32::from(coded >> i & 1) - 1;
+                    unsafe { transform::add_flat_pair([flat(i) & keep(i), flat(i + 1) & keep(i + 1)], to(i), p.pitch) };
+                    clock::add(16, 1);
                 }
                 clock::lap(clock::TRANSFORM);
             }
@@ -686,7 +765,7 @@ impl Frame<'_> {
                 if coded >> i & 1 == 1 {
                     b.room()?;
                     let last;
-                    (levels, last) = syntax::coefficients(b, &reading, unsafe { &mut *c.as_mut_ptr().cast() });
+                    (levels, last) = syntax::coefficients(b, &reading, &mut *c.as_mut_ptr().cast());
                     let c = c.assume_init_mut();
                     c.0[0] = (8 * dc(i) + 32) as i16;
                     let rows = transform::inverse(&c.0, last);
@@ -705,7 +784,7 @@ impl Frame<'_> {
     }
 
     /// Finds the edges between different vectors of a macroblock row and to the row above it (06, 6.5).
-    unsafe fn motion_edges(&mut self, r: usize, any_intra: bool) {
+    unsafe fn motion_edges(&self, r: usize, any_intra: bool, top_from: usize) {
         let quarters = 2 * self.cols;
         let lanes = quarters.div_ceil(64);
         for lane in 0..lanes {
@@ -715,7 +794,7 @@ impl Frame<'_> {
                     bits |= u64::from(self.kinds[r * self.cols + m] == Kind::Intra) * 3 << (2 * (m & 31));
                 }
             }
-            self.intra[r * lanes + lane] = bits;
+            self.intra.put(r * lanes + lane, bits);
         }
         for y in 2 * r..2 * r + 2 {
             for lane in 0..lanes {
@@ -723,14 +802,10 @@ impl Frame<'_> {
                 let own = self.intra[r * lanes + lane];
                 let here = self.quarter(64 * lane, y);
                 let v = self.vectors.as_ptr();
-                let (mut left, mut top) = (0, 0);
+                let mut left = 0;
                 if self.flags.vertical_edges() {
                     let before = if lane > 0 { self.intra[r * lanes + lane - 1] >> 63 } else { 1 };
                     left = unsafe { motion::apart(v.add(here), v.add(here - 1), n) } & !(own | own << 1 | before);
-                }
-                if self.flags.horizontal_edges() && y > 0 && !self.marked[1][2 * y] {
-                    let above = if y & 1 == 0 { self.intra[(r - 1) * lanes + lane] } else { 0 };
-                    top = unsafe { motion::apart(v.add(here), v.add(here - (2 * self.cols + 8)), n) } & !(own | above);
                 }
                 let mut rest = left;
                 while rest != 0 {
@@ -738,35 +813,82 @@ impl Frame<'_> {
                     if self.marked[0][2 * x] {
                         left &= !(rest & rest.wrapping_neg());
                     } else {
-                        self.changed[r * self.cols + x / 2] = self.serial;
-                        self.changed[r * self.cols + (x - 1) / 2] = self.serial;
+                        self.changed.put(r * self.cols + x / 2, self.serial);
+                        self.changed.put(r * self.cols + (x - 1) / 2, self.serial);
                     }
                     rest &= rest - 1;
                 }
-                let mut rest = top;
-                while rest != 0 {
-                    let x = 64 * lane + rest.trailing_zeros() as usize;
-                    self.changed[r * self.cols + x / 2] = self.serial;
-                    self.changed[(y - 1) / 2 * self.cols + x / 2] = self.serial;
-                    rest &= rest - 1;
-                }
-                self.left_edges[y * lanes + lane] = left;
-                self.top_edges[y * lanes + lane] = top;
+                self.left_edges.put(y * lanes + lane, left);
+            }
+            if y >= top_from {
+                unsafe { self.top_motion_edges(y) };
             }
         }
     }
+    /// The edges above a row of quarters.
+    unsafe fn top_motion_edges(&self, y: usize) {
+        let (r, quarters) = (y / 2, 2 * self.cols);
+        let lanes = quarters.div_ceil(64);
+        for lane in 0..lanes {
+            let mut top = 0;
+            if self.flags.horizontal_edges() && y > 0 && !self.marked[1][2 * y] {
+                let n = (quarters - 64 * lane).min(64);
+                let above = if y & 1 == 0 { self.intra[(r - 1) * lanes + lane] } else { 0 };
+                let here = unsafe { self.vectors.as_ptr().add(self.quarter(64 * lane, y)) };
+                top = unsafe { motion::apart(here, here.sub(2 * self.cols + 8), n) } & !(self.intra[r * lanes + lane] | above);
+            }
+            let mut rest = top;
+            while rest != 0 {
+                let x = 64 * lane + rest.trailing_zeros() as usize;
+                self.changed.put(r * self.cols + x / 2, self.serial);
+                self.changed.put((y - 1) / 2 * self.cols + x / 2, self.serial);
+                rest &= rest - 1;
+            }
+            self.top_edges.put(y * lanes + lane, top);
+        }
+    }
 
-    /// Everything of part 06 that can be done once macroblock row r is drawn: all block rows but its last.
-    unsafe fn finish(&self, r: usize) {
+    /// Everything of part 06 that can be done once macroblock row r is drawn: all block rows but its last. With slices apart, the first row of a
+    /// slice leaves out what `finish_borders` does.
+    unsafe fn finish(&self, r: usize, first: bool) {
+        let wait = self.apart && first && r > 0;
         for p in self.planes() {
-            let from = (p.n * r).saturating_sub(1);
+            let from = if wait { p.n * r + 1 } else { (p.n * r).saturating_sub(1) };
             let to = if r + 1 == self.rows { p.drawn } else { p.n * (r + 1) - 1 };
             for y in from..to {
                 unsafe {
                     self.slopes_and_vertical(p, y);
                     clock::lap(clock::VERTICAL);
-                    self.horizontal(p, y);
+                    // The edge above block row 1 of a slice waits for the vertical edges of row 0.
+                    if !(self.apart && self.border(p, y - y.min(1))) {
+                        self.horizontal(p, y);
+                    }
                     clock::lap(clock::HORIZONTAL);
+                }
+            }
+        }
+    }
+    /// Is this block row the first of a slice other than the first one?
+    fn border(&self, p: &Plane, y: usize) -> bool {
+        y > 0 && y % p.n == 0 && self.starts.iter().any(|s| s.0 == y / p.n && s.1 > 0)
+    }
+    /// What slices that were decoded apart have left: around each border the last block row above and the first one below, and the three
+    /// edges beside and between them. All vertical edges come before the horizontal ones.
+    unsafe fn finish_borders(&self) {
+        let borders = || self.starts.iter().filter(|s| s.0 > 0 && s.1 > 0).map(|s| s.0);
+        if !self.key {
+            borders().for_each(|r| unsafe { self.top_motion_edges(2 * r) });
+        }
+        for p in self.planes() {
+            for y in borders().flat_map(|r| [p.n * r - 1, p.n * r]).filter(|&y| y < p.drawn) {
+                unsafe { self.slopes_and_vertical(p, y) };
+            }
+            // Slices of one row have borders so close that an edge could come twice in a chroma plane.
+            let mut done = 0;
+            for y in borders().flat_map(|r| [p.n * r - 1, p.n * r, p.n * r + 1]).filter(|&y| y < p.drawn) {
+                if y > done {
+                    unsafe { self.horizontal(p, y) };
+                    done = y;
                 }
             }
         }
@@ -788,10 +910,10 @@ impl Frame<'_> {
             }
         }
     }
-    fn lane(&self, edges: &[u64], y: usize, mut each: impl FnMut(usize)) {
+    fn lane(&self, edges: &Table<u64>, y: usize, mut each: impl FnMut(usize)) {
         let lanes = (2 * self.cols).div_ceil(64);
-        for (i, &bits) in edges[y * lanes..(y + 1) * lanes].iter().enumerate() {
-            let mut bits = bits;
+        for i in 0..lanes {
+            let mut bits = edges[y * lanes + i];
             while bits != 0 {
                 each(64 * i + bits.trailing_zeros() as usize);
                 bits &= bits - 1;
@@ -818,7 +940,7 @@ impl Frame<'_> {
                     let after = to < self.cols && self.kinds[y / p.n * self.cols + to] != Kind::Intra;
                     for x in (p.n * from).max(1)..p.n * to + usize::from(after) {
                         let mask = smooth::picture_edge(words[x - 1], words[x]);
-                        if mask != 0 && !self.marked[0][x << p.c] {
+                        if mask != 0 && !(self.lists && self.marked[0][x << p.c]) {
                             unsafe { smooth::vertical(p.at(x, y), p.pitch, mask) };
                             clock::add(19, 1);
                         }
@@ -829,7 +951,7 @@ impl Frame<'_> {
         if !self.key && p.edges {
             // A quarter is two luma blocks wide, one chroma block.
             let wide = p.n / 2;
-            self.lane(self.left_edges, y / wide, |x| unsafe {
+            self.lane(&self.left_edges, y / wide, |x| unsafe {
                 smooth::vertical(p.at(x * wide, y), p.pitch, ALL);
                 clock::add(19, 1)
             });
@@ -853,9 +975,9 @@ impl Frame<'_> {
         }
         if !self.key {
             if p.c == 1 {
-                self.lane(self.top_edges, y, |x| unsafe { smooth::horizontal8(p.at(x, y), p.pitch) });
+                self.lane(&self.top_edges, y, |x| unsafe { smooth::horizontal8(p.at(x, y), p.pitch) });
             } else if y % 2 == 0 {
-                self.lane(self.top_edges, y / 2, |x| unsafe {
+                self.lane(&self.top_edges, y / 2, |x| unsafe {
                     smooth::horizontal16(p.at(2 * x, y), p.pitch, ALL, ALL);
                     clock::add(20, 1)
                 });

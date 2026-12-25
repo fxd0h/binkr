@@ -37,6 +37,20 @@ impl<'a> Bits<'a> {
         let safe = if data.len() >= PIECE + AHEAD { r.end.wrapping_sub(PIECE + AHEAD) } else { std::ptr::null() };
         Bits { at: Cursor { acc: 0, have: 0, next: r.start }, safe, end: r.end, start: r.start, before: 0, tail, _data: std::marker::PhantomData }
     }
+    /// Goes on at bit `n`, from the start.
+    pub fn skip(&mut self, n: usize) -> Result<(), Error> {
+        let bytes = n / 8;
+        if bytes > self.end as usize - self.start as usize {
+            return Err(Error::PastEnd);
+        }
+        // SAFETY: inside the string or at its end.
+        self.next = unsafe { self.start.add(bytes) };
+        (self.acc, self.have) = (0, 0);
+        self.room()?;
+        self.fill();
+        self.drop(n as u32 % 8);
+        Ok(())
+    }
     /// Bits used so far.
     pub fn used(&self) -> usize {
         (self.before + self.next as usize - self.start as usize) * 8 - self.have as usize
@@ -112,7 +126,7 @@ impl Cursor {
     }}
 
 impl<'a> Bits<'a> {
-    /// The same reader on another string.
+    /// The same tail for another string.
     pub fn restart(self, data: &'a [u8]) -> Bits<'a> {
         Bits::new(data, self.tail)
     }
