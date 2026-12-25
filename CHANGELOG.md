@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.1
+
+Only the pages of the four parts: banner, what each part is for, and the way to `binkr`.
+
 ## 0.3.0
 
 The first version on crates.io. The parts are packages of their own there (`binkr-core`, `binkr-audio`, `binkr-gpu`, `binkr-gpu-plan`); programs need only `binkr`.
