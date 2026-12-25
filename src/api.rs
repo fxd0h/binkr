@@ -162,6 +162,10 @@ fn video_bytes<'a>(source: &'a DataSource, frame: &Range<u64>, buf: &'a [u8], vi
     &source.bytes(frame, buf)[(video.start - frame.start) as usize..]
 }
 
+/// `Adaptive`: above this many bytes the GPU takes the frame. Measured on an M5 Pro: around here one frame alone is finished about as soon
+/// either way, the GPU way costs less CPU time, and with two frames in flight it is clearly faster. Below, the CPU alone is better.
+const HEAVY_PACKET: u64 = 17_000;
+
 impl Decoder {
     /// Opens a Bink 2 file.
     pub fn open<P: AsRef<Path>>(path: P, config: OpenConfig) -> Result<Self, BinkrError> {
@@ -311,10 +315,9 @@ impl Decoder {
 
     /// Where the next frame is to be decoded: `Cpu`, `Metal4` or `Hybrid`.
     fn way(&self, key: bool, packet: u64) -> BackendMode {
-        let pixels = u64::from(self.info.width) * u64::from(self.info.height);
         match self.config.backend {
             _ if self.metal4.is_none() => BackendMode::Cpu,
-            BackendMode::Adaptive if key || packet > pixels / 64 => BackendMode::Hybrid,
+            BackendMode::Adaptive if key || packet > HEAVY_PACKET => BackendMode::Metal4,
             BackendMode::Adaptive => BackendMode::Cpu,
             chosen => chosen,
         }
@@ -426,7 +429,7 @@ impl Decoder {
         self.slots[target].frame = None;
         let held = self.slots[target].held.take();
         let mut way = self.way(key, self.last_frame.end - self.last_frame.start);
-        if way != BackendMode::Cpu && !self.decode_on_gpu(&video, key, target, way == BackendMode::Hybrid)? {
+        if way != BackendMode::Cpu && !self.decode_on_gpu(&video, key, target, held, way == BackendMode::Hybrid)? {
             way = BackendMode::Cpu;
         }
         if way == BackendMode::Cpu {
@@ -449,7 +452,7 @@ impl Decoder {
 
     /// Reads the packet and lets the GPU draw it, with the chroma planes on the CPU at the same time if asked. False if the frame
     /// has more coefficients than the GPU's buffers hold; nothing was submitted then.
-    fn decode_on_gpu(&mut self, video: &Range<u64>, key: bool, target: usize, chroma_on_cpu: bool) -> Result<bool, BinkrError> {
+    fn decode_on_gpu(&mut self, video: &Range<u64>, key: bool, target: usize, held: Option<u32>, chroma_on_cpu: bool) -> Result<bool, BinkrError> {
         let failed = BinkrError::DecodeFailed;
         let Some(metal) = &mut self.metal4 else { return Ok(false) };
         let packet = video_bytes(&self.source, &self.last_frame, &self.packet, video);
@@ -468,7 +471,7 @@ impl Decoder {
                 return Err(failed);
             }
             let (old, new) = views(&mut self.slots, target, self.pitches, &[IDX_CHROMA_R, IDX_CHROMA_B]);
-            self.core.chroma(old, new).map_err(|_| failed)?;
+            self.core.chroma(old, new, held).map_err(|_| failed)?;
         }
         self.slots[target].held = Some(serial);
         Ok(true)

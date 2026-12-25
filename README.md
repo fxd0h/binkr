@@ -20,9 +20,21 @@ The mode can change between any two frames, and the pictures are the same in all
 | mode | what happens |
 |---|---|
 | `Cpu` (default) | everything on one CPU core; the GPU stays free |
-| `Metal4` | the CPU reads the bits, the GPU draws all planes |
+| `Metal4` | the CPU reads the bits (up to three threads), the GPU draws all planes |
 | `Hybrid` | luma, alpha and HDR on the GPU, chroma on the CPU at the same time |
-| `Adaptive` | light frames as `Cpu`; key frames, and frames over one byte for 64 pixels, as `Hybrid` |
+| `Adaptive` | light frames as `Cpu`; key frames, and packets over 17,000 bytes, as `Metal4` |
+
+Mean times of a frame in ms, over 43 real files (18,284 frames, most of them 1920x1080) on an M5 Pro with nothing else running:
+
+| mode | CPU time, all threads | to the finished picture, one frame in flight | for each frame, two in flight |
+|---|---|---|---|
+| `Cpu` | 0.52 | 0.52 | 0.52 |
+| `Metal4` | 0.44 | 0.55 | 0.28 |
+| `Hybrid` | 0.71 | 0.55 | 0.36 |
+
+- `Metal4` pays when two frames are in flight, or when CPU time matters more than the GPU's. For one small or light frame at a time `Cpu` is better.
+- `Hybrid` costs the most CPU time and is slower than `Metal4` with two frames in flight. It beats `Cpu` only with two frames
+  in flight; its one advantage over `Metal4` is that the chroma stays off the GPU.
 
 A frame with very many coefficients is decoded by the CPU in every mode. In all but `Cpu` the planes lie in shared Metal buffers, and a shared event tells a Metal queue when a picture is finished.
 `Decoder::backend_in_use()` (C: `binkr_get_backend_in_use()`) says what really decoded the last frame.

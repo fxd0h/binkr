@@ -35,7 +35,7 @@ pub enum BackendMode {
     Metal4 = 1,
     /// Luma, alpha and HDR on the GPU, chroma on the CPU, at the same time.
     Hybrid = 2,
-    /// Light frames on the CPU, key frames and heavy frames as `Hybrid`.
+    /// Light frames on the CPU, key frames and heavy frames as `Metal4`.
     Adaptive = 3,
 }
 
