@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "binkr"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "binkr-audio",
  "binkr-core",
@@ -14,15 +14,15 @@ dependencies = [
 
 [[package]]
 name = "binkr-audio"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "binkr-core"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "binkr-gpu"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "binkr-core",
  "binkr-gpu-plan",
@@ -30,4 +30,4 @@ dependencies = [
 
 [[package]]
 name = "binkr-gpu-plan"
-version = "0.4.0"
+version = "0.5.0"
