@@ -658,12 +658,12 @@ impl Frame<'_> {
                 g[0][0] = known(x0 - 1, y0 - 1);
             }
         }
-        match (!first, m > 0) {
+        let dc = match (!first, m > 0) {
             (true, true) => dc_values::<N, true, true>(&mut g, &d, (0, 2047), 1024),
             (true, false) => dc_values::<N, true, false>(&mut g, &d, (0, 2047), 1024),
             (false, true) => dc_values::<N, false, true>(&mut g, &d, (0, 2047), 1024),
             (false, false) => dc_values::<N, false, false>(&mut g, &d, (0, 2047), 1024),
-        }
+        };
         // Flat until levels come. A block without levels is drawn by its slope.
         for y in 0..N {
             for x in 0..N {
@@ -675,7 +675,8 @@ impl Frame<'_> {
         let mut c = std::mem::MaybeUninit::<Block>::uninit();
         let mut coded = seen.coded;
         while coded != 0 {
-            let (x, y) = PLACES[coded.trailing_zeros() as usize & 15];
+            let i = coded.trailing_zeros() as usize & 15;
+            let (x, y) = PLACES[i];
             coded &= coded - 1;
             b.room()?;
             let (levels, last) = syntax::coefficients(b, &reading, unsafe { &mut *c.as_mut_ptr().cast() });
@@ -684,7 +685,7 @@ impl Frame<'_> {
             clock::add(18, usize::from(last <= transform::CORNER_4));
             clock::lap(clock::BITS);
             if levels > 0 {
-                let dc = g[y + 1][x + 1];
+                let dc = i32::from(dc[i]);
                 unsafe { *p.word(x0 + x, y0 + y) = INTRA | smooth::class(levels) << 13 | dc as u16 };
                 if y0 + y < p.drawn {
                     // SAFETY: the reader has written the whole block.
@@ -712,11 +713,11 @@ impl Frame<'_> {
         b.room()?;
         *seen = if N == 4 { syntax::pattern16(b, *seen, wide) } else { syntax::pattern4(b, *seen) };
         let mut d = [0; 16];
-        let mut g = [[0; 5]; 5];
+        let mut dc = [0i16; 16];
         let sent = syntax::dc_differences::<N>(b, q, &mut d);
         if sent {
             let most = if wide { 2047 } else { 1023 };
-            dc_values::<N, false, false>(&mut g, &d, (-most, most), 0);
+            dc = dc_values::<N, false, false>(&mut [[0; 5]; 5], &d, (-most, most), 0);
         } else if seen.coded == 0 {
             clock::add(17, 1);
             clock::lap(clock::BITS);
@@ -724,19 +725,18 @@ impl Frame<'_> {
         }
         let reading = Reading::new(*seen, 2, q);
         let mut c = std::mem::MaybeUninit::<Block>::uninit();
-        let dc = |i: usize| g[PLACES[i & 15].1 + 1][PLACES[i & 15].0 + 1];
         let to = |i: usize| p.at(N * m + PLACES[i & 15].0, N * r + PLACES[i & 15].1);
-        // What a block without levels adds to each sample: (8 DC + 32) >> 6.
-        let flat = |i: usize| (dc(i) + 4) >> 3;
         let mut coded = seen.coded;
         if wide || !(self.flags.vertical_edges() || self.flags.horizontal_edges()) {
             if sent {
-                // Two neighbours at once; a coded block adds its own later. When one difference is there most blocks have a value, so a pair
-                // of zeros is added like any other.
-                for i in (0..N * N).step_by(2) {
-                    let keep = |i: usize| i32::from(coded >> i & 1) - 1;
-                    unsafe { transform::add_flat_pair([flat(i) & keep(i), flat(i + 1) & keep(i + 1)], to(i), p.pitch) };
-                    clock::add(16, 1);
+                // A coded block adds its own later. When one difference is there most blocks have a value, so a 0 is added like any other.
+                let flat = transform::Flat::new(&dc, coded);
+                for i in (0..N * N).step_by(if N == 4 { 8 } else { 4 }) {
+                    // Blocks 0, 1, 4, 5 stand side by side, below them 2, 3, 6, 7; in a chroma plane 0, 1 and 2, 3.
+                    for i in [i, i + 2] {
+                        unsafe { flat.add::<N>(i, to(i), p.pitch) };
+                        clock::add(16, N / 2);
+                    }
                 }
                 clock::lap(clock::TRANSFORM);
             }
@@ -751,7 +751,7 @@ impl Frame<'_> {
                 clock::lap(clock::BITS);
                 // SAFETY: the reader has written the whole block.
                 let c = unsafe { c.assume_init_mut() };
-                c.0[0] = (8 * dc(i) + 32) as i16;
+                c.0[0] = 8 * dc[i & 15] + 32;
                 unsafe { transform::add(&transform::inverse(&c.0, last), to(i), p.pitch) };
                 clock::lap(clock::TRANSFORM);
             }
@@ -770,15 +770,15 @@ impl Frame<'_> {
                     let last;
                     (levels, last) = syntax::coefficients(b, &reading, &mut *c.as_mut_ptr().cast());
                     let c = c.assume_init_mut();
-                    c.0[0] = (8 * dc(i) + 32) as i16;
+                    c.0[0] = 8 * dc[i] + 32;
                     let rows = transform::inverse(&c.0, last);
                     rows.iter().enumerate().for_each(|(k, v)| v.store(at.add(8 * N * k)));
                 } else {
-                    (0..8).for_each(|k| Lanes::all(flat(i) as i16).store(at.add(8 * N * k)));
+                    (0..8).for_each(|k| Lanes::all((dc[i] + 4) >> 3).store(at.add(8 * N * k)));
                 }
             }
             classes[4 * y + x] = smooth::class(levels) as u8;
-            by_place[4 * y + x] = dc(i);
+            by_place[4 * y + x] = i32::from(dc[i]);
         }
         smooth::residual(&mut square.0, N, &classes, &by_place, self.flags.vertical_edges(), self.flags.horizontal_edges());
         unsafe { transform::add_square(square.0.as_ptr(), to(0), p.pitch, 8 * N) };
@@ -995,21 +995,23 @@ struct Block([i16; 64]);
 #[repr(align(64))]
 struct Square([i16; 1024]);
 
-/// DC values from differences (03, 3.2). `g[y + 1][x + 1]` is block (x, y); row 0 and column 0 hold the neighbours, as far as `ABOVE`
-/// and `LEFT` say that they are known.
+/// DC values from differences (03, 3.2), block by block in the order of the stream. `g[y + 1][x + 1]` is block (x, y); row 0 and column 0
+/// hold the neighbours, as far as `ABOVE` and `LEFT` say that they are known.
 #[inline(always)]
-fn dc_values<const N: usize, const ABOVE: bool, const LEFT: bool>(g: &mut [[i32; 5]; 5], d: &[i32; 16], range: (i32, i32), start: i32) {
+fn dc_values<const N: usize, const ABOVE: bool, const LEFT: bool>(g: &mut [[i32; 5]; 5], d: &[i32; 16], range: (i32, i32), start: i32) -> [i16; 16] {
+    let mut out = [0; 16];
     // Written out, because which rule holds is known for each place.
     macro_rules! blocks {
-        ($($i:literal)*) => { $(dc_value::<$i, ABOVE, LEFT>(g, d, range, start);)* };
+        ($($i:literal)*) => { $(out[$i] = dc_value::<$i, ABOVE, LEFT>(g, d, range, start);)* };
     }
     blocks!(0 1 2 3);
     if N == 4 {
         blocks!(4 5 6 7 8 9 10 11 12 13 14 15);
     }
+    out
 }
 #[inline(always)]
-fn dc_value<const I: usize, const ABOVE: bool, const LEFT: bool>(g: &mut [[i32; 5]; 5], d: &[i32; 16], range: (i32, i32), start: i32) {
+fn dc_value<const I: usize, const ABOVE: bool, const LEFT: bool>(g: &mut [[i32; 5]; 5], d: &[i32; 16], range: (i32, i32), start: i32) -> i16 {
     let (x, y) = const { PLACES[I] };
     let (a, l) = (g[y][x + 1], g[y + 1][x]);
     // From a value and the next one further away along the edge.
@@ -1024,5 +1026,7 @@ fn dc_value<const I: usize, const ABOVE: bool, const LEFT: bool>(g: &mut [[i32; 
         (false, true) => l,
         (false, false) => start,
     };
-    g[y + 1][x + 1] = (p + d[I]).max(range.0).min(range.1);
+    let v = (p + d[I]).max(range.0).min(range.1);
+    g[y + 1][x + 1] = v;
+    v as i16
 }

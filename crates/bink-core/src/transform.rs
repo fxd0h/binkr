@@ -84,22 +84,49 @@ pub unsafe fn add(rows: &[Lanes; 8], dst: *mut u8, pitch: isize) {
         }
     }
 }
-/// One value added to each of two neighbour blocks: residuals without levels.
+/// What the blocks of a plane without levels add to each of their samples: (8 DC + 32) >> 6, a byte a block.
 ///
-/// # Safety
-/// Eight rows of sixteen bytes at `dst` must be valid.
-#[inline(always)]
-pub unsafe fn add_flat_pair(v: [i32; 2], dst: *mut u8, pitch: isize) {
-    // Adding 255 or more to a byte is the same as adding 255 when the sum is limited, so bytes do: one part up, one part down.
-    let (up, down) = unsafe {
-        let v = vcombine_s16(vdup_n_s16(v[0] as i16), vdup_n_s16(v[1] as i16));
-        let wide = |n: uint8x8_t| vzip1q_u8(vcombine_u8(n, n), vcombine_u8(n, n));
-        (wide(vqmovun_s16(v)), wide(vqmovun_s16(vnegq_s16(v))))
-    };
-    for y in 0..8 {
+/// Adding 255 or more to a byte is the same as adding 255 when the sum is limited, so bytes do: one part up, one part down.
+pub struct Flat {
+    up: uint8x16_t,
+    down: uint8x16_t,
+}
+impl Flat {
+    /// Block i of the stream adds nothing here when bit i of `coded` is set.
+    #[inline(always)]
+    pub fn new(dc: &[i16; 16], coded: u16) -> Flat {
+        // SAFETY: sixteen values.
         unsafe {
-            let p = dst.offset(y * pitch);
-            vst1q_u8(p, vqsubq_u8(vqaddq_u8(vld1q_u8(p), up), down));
+            let bits = vld1q_u8([1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128].as_ptr());
+            let coded = vtstq_u8(vcombine_u8(vdup_n_u8(coded as u8), vdup_n_u8((coded >> 8) as u8)), bits);
+            let v = [vrshrq_n_s16::<3>(vld1q_s16(dc.as_ptr())), vrshrq_n_s16::<3>(vld1q_s16(dc.as_ptr().add(8)))];
+            let up = vqmovun_high_s16(vqmovun_s16(v[0]), v[1]);
+            let down = vqmovun_high_s16(vqmovun_s16(vnegq_s16(v[0])), vnegq_s16(v[1]));
+            Flat { up: vbicq_u8(up, coded), down: vbicq_u8(down, coded) }
+        }
+    }
+    /// A row of blocks: i and i + 1, and in a plane of 4 x 4 also i + 4 and i + 5.
+    ///
+    /// # Safety
+    /// Eight rows of 8 `N` bytes at `dst` must be valid.
+    #[inline(always)]
+    pub unsafe fn add<const N: usize>(&self, i: usize, dst: *mut u8, pitch: isize) {
+        unsafe {
+            let pair = |i: usize| {
+                let at = vcombine_u8(vdup_n_u8(i as u8), vdup_n_u8(i as u8 + 1));
+                (vqtbl1q_u8(self.up, at), vqtbl1q_u8(self.down, at))
+            };
+            let ((up, down), (up2, down2)) = (pair(i), pair(i + 4));
+            for y in 0..8 {
+                let p = dst.offset(y * pitch);
+                let v = vqsubq_u8(vqaddq_u8(vld1q_u8(p), up), down);
+                if N == 4 {
+                    let w = vqsubq_u8(vqaddq_u8(vld1q_u8(p.add(16)), up2), down2);
+                    vst1q_u8_x2(p, uint8x16x2_t(v, w));
+                } else {
+                    vst1q_u8(p, v);
+                }
+            }
         }
     }
 }

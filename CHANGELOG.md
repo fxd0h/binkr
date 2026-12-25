@@ -1,5 +1,23 @@
 # Changes
 
+## 0.5.0
+
+`Cpu` needs fewer processor cycles for the same pictures: levels and flat blocks are read and added in fewer steps, and the luma filter has
+fewer instructions. Measured on an M5 Pro in `Cpu` mode at 30 frames a second, 80 frames of each of four files, five runs in turn with 0.4.0, medians:
+
+| file | instructions | cycles |
+|---|---|---|
+| 1920x1080, light | -12 % | -7 % |
+| 1920x1080, middle | -11 % | -6 % |
+| 1920x1080, heavy | -13 % | -4 % |
+| 3840x2160 | -9 % | -4 % |
+
+The runs of one file differ by 2 to 20 % in cycles, so some of the ranges overlap. This is no promise of less time: at the pace of a film the system
+chooses slower cores and a lower clock when there is less to do, and the milliseconds stayed about the same.
+
+New: the example `cost` prints CPU time, instructions, cycles and GPU time of a frame, as fast as it goes or at a given number of frames a second.
+Nothing changes in the Rust and C APIs.
+
 ## 0.4.0
 
 `set_pictures` decodes into 2 to 8 pictures in Metal buffers of the caller, in every mode, so that textures over them need no copy.
