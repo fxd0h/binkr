@@ -15,7 +15,7 @@ jobs:
   check:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - run: cargo build --release
       # The hosted Macs are virtual and may have no Metal 4, so the tests of the shared buffers are left out here.
