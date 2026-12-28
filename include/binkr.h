@@ -143,7 +143,8 @@ int32_t binkr_submit_next_frame(BinkrDecoder* handle, BinkrTicket* out_ticket);
 int32_t binkr_acquire_frame(BinkrDecoder* handle, const BinkrTicket* ticket, uint8_t wait_cpu, BinkrFrame* out_frame);
 
 /* Copies a picture into five planes of the caller (luma, Cr, Cb, alpha, HDR), buf_width x buf_height, chroma half of both.
-   Waits for the GPU. Nothing keeps the addresses afterwards. */
+   Waits for the GPU. Nothing keeps the addresses afterwards. The planes are written one after the other, row by row: a GPU or another
+   thread must not read them before the call returns, or it gets rows of two pictures and the colour of the one before. */
 int32_t binkr_copy_frame(BinkrDecoder* handle, const BinkrTicket* ticket, const BinkrOutPlane* planes);
 
 /* Decoding into Metal buffers of the caller, so that textures over them show the pictures without a copy.

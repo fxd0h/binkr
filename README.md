@@ -163,6 +163,16 @@ All functions are in [docs/c-api.md](https://github.com/fxd0h/binkr/blob/main/do
 - After `seek_frame` to a frame that is no key frame, pictures are wrong until the next key frame.
 - Ask for the sound of every frame, once. The end of a packet is faded into the next, and the sound runs ahead of the picture.
 - A decoder can move to another thread. Different decoders can work at the same time.
+- `copy_frame` and `decode_next_frame_into` write your planes one after the other, row by row. Give them to a GPU or another thread only after the
+  call has returned: whoever reads earlier gets rows of two pictures, or new brightness with old colour, seen as magenta or green bands.
+  And keep more than one set of planes, so that the next picture does not go into a set that a GPU still reads:
+
+```rust,ignore
+let set = &mut sets[n % sets.len()];
+set.wait_until_unused();                        // your fence: the GPU has finished the picture that lay here
+decoder.decode_next_frame_into(&mut set.planes())?;
+upload(set);                                    // from here on it may be read
+```
 
 `BackendMode::from_env()` reads these variables, if a program calls it:
 
