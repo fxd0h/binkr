@@ -59,7 +59,8 @@ int32_t binkr_acquire_frame(BinkrDecoder* handle, const BinkrTicket* ticket, uin
 int32_t binkr_copy_frame(BinkrDecoder* handle, const BinkrTicket* ticket, const BinkrOutPlane* planes);
 ```
 
-`planes` are five: luma, Cr, Cb, alpha, HDR; `data = NULL` leaves one out. Each gets the whole drawn size (`buf_width` x `buf_height`, chroma half of both), with the pitch you say. The decoder predicts from pictures of its own, so your memory can change with every frame and can be freed when the call returns. A plane that is too small gives `BINKR_ERR_INVALID_ARG`, and nothing is written.
+`planes` are five: luma, Cr, Cb, alpha, HDR; `data = NULL` leaves one out. Each gets the whole drawn size (`buf_width` x `buf_height`, chroma half of both), with the pitch you say. The decoder predicts from pictures of its own, so your memory can change with every frame and can be freed when the call returns. A plane that is too small gives `BINKR_ERR_INVALID_ARG`, and nothing is written. The planes are written one after the
+other, row by row: do not let a GPU or another thread read them before the call returns.
 
 ### Metal buffers of the caller
 

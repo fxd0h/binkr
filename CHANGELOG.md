@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+The documentation says when planes that `copy_frame` fills may be read by a GPU, with an example.
+
 ## 0.5.0
 
 `Cpu` needs fewer processor cycles for the same pictures: levels and flat blocks are read and added in fewer steps, and the luma filter has

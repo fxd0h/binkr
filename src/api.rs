@@ -658,6 +658,9 @@ impl Decoder {
     /// The decoder predicts from its own pictures. It keeps no address of `to`, so each frame can go somewhere else, and
     /// the memory is the caller's again when the call returns. Bytes between the end of a row and the next row are not touched.
     /// Planes that the file does not have are left alone. A plane that is too small gives [`BinkrError::BadPlane`], and nothing is written.
+    ///
+    /// The planes are written one after the other, row by row. A GPU or another thread that sees the same memory must not read it before the
+    /// call returns, or it gets rows of two pictures and the colour of the one before.
     pub fn copy_frame(&mut self, ticket: FrameTicket, to: &mut PlanesMut) -> Result<(), BinkrError> {
         let slot = self.slots.get(ticket.fb_slot).filter(|s| s.frame == Some(ticket.frame_index)).ok_or(BinkrError::DecodeFailed)?;
         let there = [true, true, true, self.info.has_alpha, self.info.has_hdr];
