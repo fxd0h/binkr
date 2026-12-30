@@ -1,8 +1,8 @@
 # Changes
 
-## Not released yet
+## 0.5.1
 
-The documentation says when planes that `copy_frame` fills may be read by a GPU, with an example.
+Only the documentation: it says when planes that `copy_frame` fills may be read by a GPU, with an example.
 
 ## 0.5.0
 
